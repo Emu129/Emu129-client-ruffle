@@ -1,0 +1,155 @@
+name: Exécutables
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  construire:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: Windows, os: windows-2025 }
+          - { nom: Mac, os: macos-15 }
+    name: ${{ matrix.nom }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Refuser un dépôt public
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::Les exécutables contiennent des fichiers Ankama : ce dépôt doit rester privé."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - name: Vérifier l'accès à Emu129-client
+        env:
+          CLE: ${{ secrets.EMU129_CLIENT_KEY }}
+        run: |
+          [ -n "$CLE" ] || { echo "::error::Secret EMU129_CLIENT_KEY absent : voir « Accès de la CI à Emu129-client » dans le README."; exit 1; }
+
+      # Clé de déploiement en lecture seule, limitée à ce dépôt (voir README).
+      - name: Récupérer Emu129-client
+        uses: actions/checkout@v7
+        with:
+          repository: RawZ06/Emu129-client
+          ssh-key: ${{ secrets.EMU129_CLIENT_KEY }}
+          persist-credentials: false
+          path: source
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Préparer le client
+        run: outils/preparer.sh source dist/client
+
+      - name: Version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then version=${REF_NAME#v}; else version=0.0.0; fi
+          [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Version invalide : $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Télécharger Ruffle
+        run: |
+          source ruffle.env
+          if [ "$RUNNER_OS" = Windows ]; then nom=$RUFFLE_WINDOWS attendu=$RUFFLE_WINDOWS_SHA256; else nom=$RUFFLE_MAC attendu=$RUFFLE_MAC_SHA256; fi
+          curl -fsSL --retry 3 -o ruffle-archive "https://github.com/ruffle-rs/ruffle/releases/download/$RUFFLE_TAG/$nom"
+          obtenu=$(openssl dgst -sha256 -r ruffle-archive | cut -d' ' -f1)
+          [ "$obtenu" = "$attendu" ] || { echo "::error::Empreinte de Ruffle inattendue : $obtenu"; exit 1; }
+          mkdir -p dist/ruffle
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -y -odist/ruffle ruffle-archive >/dev/null; else tar -xzf ruffle-archive -C dist/ruffle; fi
+
+      - name: Construire l'installateur Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Installation d'Inno Setup impossible" }
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup *\ISCC.exe" | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe introuvable" }
+          & $iscc.FullName /Qp "/DAppVersion=$env:VERSION" installer\emu129-client-ruffle.iss
+          if ($LASTEXITCODE -ne 0) { throw "Compilation échouée" }
+
+      - name: Tester l'installation silencieuse
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\*.exe).FullName
+          $cible = Join-Path $env:RUNNER_TEMP 'client-installe'
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$cible`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "L'installateur a renvoyé $($p.ExitCode)" }
+          $source = (Resolve-Path dist\client).Path
+          $nombre = 0
+          foreach ($fichier in Get-ChildItem $source -Recurse -File -Force) {
+            $copie = Join-Path "$cible\client" $fichier.FullName.Substring($source.Length + 1)
+            if ((Get-FileHash $fichier.FullName).Hash -ne (Get-FileHash $copie).Hash) { throw "Fichier différent : $copie" }
+            $nombre++
+          }
+          if ($nombre -eq 0) { throw "Aucun fichier vérifié" }
+          if (-not (Test-Path "$cible\ruffle\ruffle.exe")) { throw "ruffle.exe absent" }
+          "$nombre fichiers installés à l'identique"
+
+      - name: Construire l'application Mac
+        if: runner.os == 'macOS'
+        run: mac/construire.sh "$VERSION"
+
+      - name: Tester l'application Mac
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict "dist/Dofus Emu129.app"
+          lipo "dist/Dofus Emu129.app/Contents/MacOS/ruffle" -verify_arch arm64 x86_64
+          hdiutil verify dist/*.dmg
+          "dist/Dofus Emu129.app/Contents/MacOS/lanceur" > lancement.log 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x dist/ecran-mac.png || true
+          if kill -0 $pid 2>/dev/null; then kill $pid; echo "Le client tourne toujours après 25 s"
+          else echo "::warning::Le client s'est arrêté sur la machine de CI (pas forcément représentative d'un vrai Mac)"; fi
+          tail -n 30 lancement.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.nom }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/ecran-mac.png
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publier:
+    if: github.ref_type == 'tag'
+    needs: construire
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+        run: gh release create "$REF_NAME" *.exe *.dmg --verify-tag --title "Client Ruffle $REF_NAME" --notes "Client Emu129 avec Ruffle, pour Windows et Mac. Usage privé, ne pas redistribuer."
