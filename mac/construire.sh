@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Assemble « Dofus Emu129.app » et son .dmg à partir de dist/client et dist/ruffle. À lancer sur un Mac.
+# Assemble « Dofus Emu129.app » et son .dmg à partir de dist/client, dist/ruffle et dist/relais
+# (un dossier par processeur). À lancer sur un Mac.
 #
 #   mac/construire.sh <version>
 set -euo pipefail
@@ -16,6 +17,7 @@ cp mac/lanceur "$origine/MacOS/ruffle" "$app/Contents/MacOS/"
 chmod +x "$app/Contents/MacOS/"*
 cp "$origine/Resources/RuffleMacIcon.icns" dist/ruffle/LICENSE.md "$app/Contents/Resources/"
 cp -R dist/client "$app/Contents/Resources/client"
+cp -R dist/relais "$app/Contents/Resources/relais"
 
 # Signature locale, sans compte développeur Apple : obligatoire pour s'exécuter sur une puce M.
 codesign --force --sign - "$app/Contents/MacOS/ruffle"

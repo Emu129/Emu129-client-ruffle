@@ -48,6 +48,11 @@ Settings, Secrets and variables, Actions, onglet Variables. Valeur : l'adresse I
 `192.168.1.50`. Les versions publiées ensuite proposent la configuration **Maison** en premier, en plus de **Local**.
 Les ports attendus sont 450, 5555 et 8080.
 
+Si le serveur est hébergé derrière HTTPS avec l'image du client navigateur (Dokploy, Traefik), mets plutôt l'adresse de
+cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un petit relais, lancé et arrêté avec lui,
+qui utilise le même chemin que la version navigateur : seul le port 443 sert, et tout est chiffré. Il suffit de choisir
+**Maison**. En cas de souci, le relais écrit `emu129-relais.log` dans le dossier temporaire de l'ordinateur.
+
 ## Installer
 
 Démarre d'abord le serveur Emu129, puis choisis la configuration **Local**. Elle vise `127.0.0.1` :

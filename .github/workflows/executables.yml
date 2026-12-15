@@ -53,6 +53,40 @@ jobs:
           [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Version invalide : $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      - name: Construire le relais
+        run: bash relais/construire.sh dist/relais
+
+      # Second JDK, pour les Mac Intel. Il devient aussi le JAVA_HOME de la suite (Rosetta).
+      - uses: actions/setup-java@v6
+        if: runner.os == 'macOS'
+        id: intel
+        with:
+          distribution: temurin
+          java-version: "21"
+          architecture: x64
+
+      - name: Construire le relais pour Mac, M et Intel
+        if: runner.os == 'macOS'
+        env:
+          INTEL: ${{ steps.intel.outputs.path }}
+        run: |
+          mkdir dist/relais-mac
+          mv dist/relais dist/relais-mac/arm64
+          bash relais/construire.sh dist/relais-mac/x86_64 "$INTEL"
+          mv dist/relais-mac dist/relais
+          lipo dist/relais/arm64/bin/java -verify_arch arm64
+          lipo dist/relais/x86_64/bin/java -verify_arch x86_64
+
+      - name: Tester le relais
+        run: |
+          for java in dist/relais/bin/java dist/relais/*/bin/java; do
+            [ -f "$java" ] || [ -f "$java.exe" ] || continue
+            "$java" -Djava.io.tmpdir=dist -m relais/relais.Relais https://localhost java --version
+            cat dist/emu129-relais.log
+            grep -q 'Relais prêt' dist/emu129-relais.log
+          done
+          rm dist/emu129-relais.log
+
       - name: Construire l'installateur Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -82,6 +116,7 @@ jobs:
           }
           if ($nombre -eq 0) { throw "Aucun fichier vérifié" }
           if (-not (Test-Path "$cible\ruffle\ruffle.exe")) { throw "ruffle.exe absent" }
+          if (-not (Test-Path "$cible\relais\bin\javaw.exe")) { throw "relais absent" }
           "$nombre fichiers installés à l'identique"
 
       - name: Construire l'application Mac
