@@ -91,7 +91,7 @@ Puis ouvre http://localhost:8000/ et choisis la configuration **Local**.
 réseau peuvent alors jouer avec les mêmes comptes et personnages.
 
 1. Donne une adresse IPv4 fixe à la machine (réservation DHCP dans la box).
-2. Copies-y `compose.yaml`, `.env.exemple` renommé en `.env`, le dossier lang et le dossier `client/` d'Emu129-client.
+2. Copies-y `compose.yaml`, `.env.exemple` renommé en `.env`, et le dossier `client/data/maps` d'Emu129-client.
 3. Remplis `.env`, puis lance `docker login ghcr.io` et `docker compose up -d`.
 4. Sur chaque appareil, ouvre `http://<adresse>:8000/` et choisis **Local** (c'est la page qui relaie), ou installe
    un client construit avec `ADRESSE_SERVEUR` et choisis **Maison**.

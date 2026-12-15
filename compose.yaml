@@ -17,8 +17,7 @@ services:
       - "8080:8080"    # fichiers lang
     volumes:
       - emu129-data:/emu129
-      - "${DOSSIER_LANG:?dossier qui contient lang/versions_fr.txt}:/dofus/lang:ro"
-      - "${DOSSIER_CLIENT:?dossier du client, celui qui contient data/maps}:/dofus/client"
+      - "${DOSSIER_CARTES:?dossier des cartes, client/data/maps du dépôt Emu129-client}:/dofus/client/data/maps:ro"
   client:
     image: ghcr.io/rawz06/emu129-client-ruffle:latest
     restart: unless-stopped
