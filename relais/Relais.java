@@ -64,7 +64,7 @@ public class Relais {
             demarrer();
             log("Relais prêt vers " + serveur);
         } catch (IOException e) {
-            // Le client s'ouvre quand même : la configuration « Local » n'a pas besoin du relais.
+            // Le client s'ouvre quand même : le serveur « Local » n'a pas besoin du relais.
             log("Relais non démarré, un port est déjà pris (client déjà ouvert ?)", e);
         }
         Process client = new ProcessBuilder(Arrays.asList(args).subList(1, args.length)).inheritIO().start();

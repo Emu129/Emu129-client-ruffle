@@ -194,6 +194,12 @@ jobs:
           cle: ${{ secrets.EMU129_CLIENT_KEY }}
           ruffle: WEB
 
+      # La page ne mène qu'au serveur qui lui est relié : pour le joueur, il est toujours en ligne.
+      - name: Nommer le serveur de la page
+        run: |
+          sed -i 's|<connserver name="Local"|<connserver name="En ligne"|' dist/client/config.xml
+          grep -q '<connserver name="En ligne"' dist/client/config.xml
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Construire pour l'essai

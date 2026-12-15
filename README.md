@@ -47,17 +47,17 @@ Chaque push sur `main` les construit aussi : fichiers dans les artefacts de la C
 
 Pour jouer sur un serveur qui tourne sur une autre machine, crée la variable `ADRESSE_SERVEUR` dans ce dépôt :
 Settings, Secrets and variables, Actions, onglet Variables. Valeur : l'adresse IPv4 fixe de cette machine, par exemple
-`192.168.1.50`. Les versions publiées ensuite proposent la configuration **Maison** en premier, en plus de **Local**.
+`192.168.1.50`. Les versions publiées ensuite proposent deux serveurs dans **Perso** : **En ligne** (cette adresse) et **Local**.
 Les ports attendus sont 450, 5555 et 8080.
 
 Si le serveur est hébergé derrière HTTPS avec l'image du client navigateur (Dokploy, Traefik), mets plutôt l'adresse de
 cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un petit relais, lancé et arrêté avec lui,
 qui utilise le même chemin que la version navigateur : seul le port 443 sert, et tout est chiffré. Il suffit de choisir
-**Maison**. En cas de souci, le relais écrit `emu129-relais.log` dans le dossier temporaire de l'ordinateur.
+**Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relais.log` dans le dossier temporaire de l'ordinateur.
 
 ## Installer
 
-Démarre d'abord le serveur Emu129, puis choisis la configuration **Local**. Elle vise `127.0.0.1` :
+Démarre d'abord le serveur Emu129, puis choisis **Perso** et **Local**. Ce choix vise `127.0.0.1` :
 le serveur doit tourner sur la même machine que le client.
 
 - **Windows** : lance `Emu129-Client-Ruffle-Setup-<version>.exe`. Il n'est pas signé, SmartScreen peut avertir.
@@ -78,7 +78,7 @@ Serveur déjà lancé sur la même machine :
 docker run -d --name emu129-client -p 127.0.0.1:8000:8000 --add-host host.docker.internal:host-gateway ghcr.io/rawz06/emu129-client-ruffle:latest
 ```
 
-Puis ouvre http://localhost:8000/ et choisis la configuration **Local**.
+Puis ouvre http://localhost:8000/ et choisis **Perso**, **En ligne** : c'est le serveur relié à la page.
 
 | Variable | Défaut | Rôle |
 |---|---|---|
@@ -104,8 +104,8 @@ réseau peuvent alors jouer avec les mêmes comptes et personnages.
 1. Donne une adresse IPv4 fixe à la machine (réservation DHCP dans la box).
 2. Copies-y `compose.yaml`, `.env.exemple` renommé en `.env`, et le dossier `client/data/maps` d'Emu129-client.
 3. Remplis `.env`, puis lance `docker login ghcr.io` et `docker compose up -d`.
-4. Sur chaque appareil, ouvre `http://<adresse>:8000/` et choisis **Local** (c'est la page qui relaie), ou installe
-   un client construit avec `ADRESSE_SERVEUR` et choisis **Maison**.
+4. Sur chaque appareil, ouvre `http://<adresse>:8000/` ou installe un client construit avec
+   `ADRESSE_SERVEUR`, et choisis **Perso**, **En ligne**.
 
 | Réglage du serveur | Variable d'environnement |
 |---|---|
