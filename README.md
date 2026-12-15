@@ -19,8 +19,10 @@ Le client vient du dépôt [Emu129-client](https://github.com/RawZ06/Emu129-clie
 |---|---|
 | `patches/loader-chat-defilement.pl` | Le chat ne remonte plus en haut à chaque message. |
 | `patches/core-message-carte.pl` | « Chargement de la carte » ne reste plus affiché après un changement de carte. |
+| `patches/loader-file-affichage.pl` | Les fenêtres s'ouvrent sans figer le jeu. |
+| `outils/EclaterAccessoires.java`, `patches/loader-accessoires.pl` | Un personnage ne charge que les équipements qu'il porte, au lieu de tous ceux du jeu. Sans cela, la mémoire se remplit jusqu'au plantage. |
 | `outils/copier-polices.pl` | Polices d'origine (Verdana) au lieu d'Arial. |
-| `outils/ElargirImports.java` | Cartes, objets et équipements visibles. |
+| `outils/ElargirImports.java` | Cartes et objets visibles. |
 
 ## Accès de la CI à Emu129-client
 
@@ -89,6 +91,10 @@ Puis ouvre http://localhost:8000/ et choisis la configuration **Local**.
 
 > La page n'a pas de mot de passe et contient les fichiers du jeu : ne l'ouvre pas sur Internet. Le `127.0.0.1:` devant
 > le port la réserve à cette machine ; pour les autres appareils, voir « Serveur maison ».
+
+La page limite le jeu à 60 images par seconde et réserve d'avance 512 Mo de mémoire pour Ruffle (`web/index.html`). Les
+fichiers du client portent un numéro de version dans leur adresse : le navigateur les garde, et les redemande seulement
+après une mise à jour. Si tu changes des fichiers à la main, redémarre `Serveur`, qui calcule ce numéro au démarrage.
 
 ## Serveur maison
 

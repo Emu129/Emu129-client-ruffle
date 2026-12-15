@@ -21,5 +21,6 @@ cp "$source/patches/"*.pl "$patchs/"
 cp "$ici/patches/"*.pl "$patchs/"
 perl "$patchs/appliquer.pl" "$sortie" --sans-sauvegarde
 perl "$ici/outils/copier-polices.pl" "$sortie"
+${ECLATER:-java "$ici/outils/EclaterAccessoires.java"} "$sortie"
 ${ELARGIR:-java "$ici/outils/ElargirImports.java"} "$sortie"
 find "$sortie" -name '*.avant-ruffle' -delete

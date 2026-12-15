@@ -104,6 +104,62 @@
   });
   window.addEventListener("pagehide", sauver);
 </script>
+<script>
+  // Ruffle recalcule ce qui est sous la souris à chaque image de l'écran, alors que le jeu tourne à 20 par seconde :
+  // un écran à 144 Hz occupait tout un processeur. 60 par seconde au plus.
+  const image = window.requestAnimationFrame.bind(window);
+  let derniere = 0;
+  window.requestAnimationFrame = function attendre(suite) {
+    return image((t) => {
+      if (t - derniere < 1000 / 60 - 1.5) { attendre(suite); return; }
+      derniere = t;
+      suite(t);
+    });
+  };
+
+  // Ruffle agrandit sa mémoire par blocs de 64 Ko, et chaque agrandissement coûte environ 1 ms : une fenêtre qui en
+  // demande beaucoup figeait le jeu. On la réserve donc d'avance, par gros blocs
+  // aussitôt rendus à Ruffle. Le système ne fournit réellement cette mémoire que si elle sert.
+  const MO = 2 ** 20;
+  function reserver(ruffle) {
+    if (!ruffle.__wbindgen_malloc) return;
+    const agrandir = (taille) => {
+      try {
+        ruffle.__wbindgen_free(ruffle.__wbindgen_malloc(taille, 8) >>> 0, taille, 8);
+        return true;
+      } catch (e) {
+        return false;    // l'appareil n'a pas cette place : Ruffle se débrouille comme avant
+      }
+    };
+    [512 * MO, 256 * MO].some(agrandir);
+    let taille = ruffle.memory.buffer.byteLength;
+    setInterval(() => {
+      if (ruffle.memory.buffer.byteLength === taille) return;
+      agrandir(256 * MO);
+      taille = ruffle.memory.buffer.byteLength;
+    }, 1000);
+  }
+  for (const nom of ["instantiate", "instantiateStreaming"]) {
+    const origine = WebAssembly[nom];
+    WebAssembly[nom] = async (...arguments_) => {
+      const resultat = await origine.apply(WebAssembly, arguments_);
+      reserver((resultat.instance || resultat).exports);
+      return resultat;
+    };
+  }
+
+  // Les fichiers du jeu sont demandés à une adresse qui contient leur version : le navigateur les garde sans rien
+  // redemander au serveur. Ruffle continue de voir l'adresse d'origine, dont dépendent ses sauvegardes.
+  const demander = window.fetch.bind(window);
+  window.fetch = async (demande, options) => {
+    const url = new URL(demande.url || demande, location.href);
+    if (url.origin !== location.origin || !/^\/client\/(clips|modules|audio|data|styles)\//.test(url.pathname)
+        || (demande.method || "GET") !== "GET") return demander(demande, options);
+    const reponse = await demander("/v/" + window.reglages.version + url.pathname, options);
+    Object.defineProperty(reponse, "url", { value: url.href });
+    return reponse;
+  };
+</script>
 <script src="ruffle/ruffle.js"></script>
 <script>
   window.addEventListener("load", async () => {

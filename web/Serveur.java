@@ -4,6 +4,7 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -25,11 +26,14 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * Sert le client Dofus 1.29.1 (Ruffle) à un navigateur et relaie ses connexions vers un serveur Emu129.
  *
  *  - GET /...                 fichiers : index.html, ruffle/, client/
+ *  - GET /v/<version>/...   mêmes fichiers, que le navigateur garde sans les redemander
  *  - GET /reglages.js         réglages dont la page a besoin
  *  - GET /dofus/...           relayé vers le port HTTP du serveur, pour le lang
  *  - WebSocket /ws/connexion  relayé en TCP vers le port de connexion
@@ -52,12 +56,16 @@ public class Serveur {
     static final int DELAI_MS = 10_000;
 
     static Path racine;
+    /** Change quand les fichiers changent : date la plus récente des fichiers que chaque construction réécrit. */
+    static String version;
+    static final Map<Path, byte[]> COMPRESSES = new ConcurrentHashMap<>();
 
     public static void main(String[] args) throws IOException {
         racine = Path.of(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
         if (!Files.isRegularFile(racine.resolve("index.html"))) {
             throw new IllegalArgumentException("index.html absent de " + racine);
         }
+        version = version();
         try (ServerSocket ecoute = new ServerSocket(PORT, 50, InetAddress.getByName(ECOUTE))) {
             log("Prêt sur le port " + PORT + ". Serveur Emu129 : " + HOTE + " (connexion " + PORT_CONNEXION + ", jeu "
                     + PORT_JEU + ", http " + PORT_HTTP + "), adresse de jeu annoncée : " + ADRESSE_JEU);
@@ -73,6 +81,15 @@ public class Serveur {
     static String variable(String nom, String defaut) {
         String v = System.getenv(nom);
         return v == null || v.isBlank() ? defaut : v.trim();
+    }
+
+    static String version() throws IOException {
+        long date = 0;
+        for (String nom : new String[] {"index.html", "client/loader.swf", "client/modules/core.swf"}) {
+            Path f = racine.resolve(nom);
+            if (Files.exists(f)) date = Math.max(date, Files.getLastModifiedTime(f).toMillis());
+        }
+        return Long.toString(date, 36);
     }
 
     static String hote(String nom, String defaut) {
@@ -124,7 +141,8 @@ public class Serveur {
                 }
                 if (chemin.equals("/reglages.js")) reglages(out);
                 else if (chemin.startsWith("/dofus/") && !chemin.contains("..")) relaisHttp(out, p[1], corps);
-                else fichier(out, chemin, corps, entetes.get("if-modified-since"));
+                else fichier(out, chemin, corps, entetes.get("if-modified-since"),
+                        entetes.getOrDefault("accept-encoding", "").contains("gzip"));
                 if ("close".equalsIgnoreCase(entetes.get("connection"))) return;
             }
         } catch (IOException | RuntimeException e) {
@@ -157,8 +175,13 @@ public class Serveur {
     }
 
     static void entete(OutputStream out, int code, String type, long taille, String... autres) throws IOException {
+        entete(out, code, type, taille, "no-cache", autres);
+    }
+
+    static void entete(OutputStream out, int code, String type, long taille, String cache, String[] autres)
+            throws IOException {
         out.write(("HTTP/1.1 " + code + (code < 400 ? " OK" : " Erreur") + "\r\nContent-Type: " + type
-                + "\r\nContent-Length: " + taille + "\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n"
+                + "\r\nContent-Length: " + taille + "\r\nCache-Control: " + cache + "\r\nX-Content-Type-Options: nosniff\r\n"
                 + String.join("", autres) + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
     }
 
@@ -170,14 +193,19 @@ public class Serveur {
     }
 
     static void reglages(OutputStream out) throws IOException {
-        byte[] b = ("window.reglages = { adresseJeu: \"" + ADRESSE_JEU + "\", portJeu: " + PORT_JEU + " };\n")
+        byte[] b = ("window.reglages = { adresseJeu: \"" + ADRESSE_JEU + "\", portJeu: " + PORT_JEU
+                + ", version: \"" + version + "\" };\n")
                 .getBytes(StandardCharsets.UTF_8);
         entete(out, 200, "text/javascript; charset=utf-8", b.length);
         out.write(b);
         out.flush();
     }
 
-    static void fichier(OutputStream out, String chemin, boolean corps, String depuis) throws IOException {
+    static void fichier(OutputStream out, String chemin, boolean corps, String depuis, boolean gzip) throws IOException {
+        String prefixe = "/v/" + version + "/";
+        boolean fige = chemin.startsWith(prefixe) || chemin.endsWith(".wasm");    // Ruffle met une empreinte dans ce nom
+        if (chemin.startsWith(prefixe)) chemin = chemin.substring(prefixe.length() - 1);
+        String cache = fige ? "public, max-age=31536000, immutable" : "no-cache";
         if (chemin.endsWith("/")) chemin += "index.html";
         Path f;
         try {
@@ -193,13 +221,32 @@ public class Serveur {
         String date = DateTimeFormatter.RFC_1123_DATE_TIME.format(
                 Files.getLastModifiedTime(f).toInstant().atOffset(ZoneOffset.UTC));
         if (date.equals(depuis)) {
-            out.write(("HTTP/1.1 304 Not Modified\r\nCache-Control: no-cache\r\nLast-Modified: " + date + "\r\n\r\n")
+            out.write(("HTTP/1.1 304 Not Modified\r\nCache-Control: " + cache + "\r\nLast-Modified: " + date + "\r\n\r\n")
                     .getBytes(StandardCharsets.ISO_8859_1));
         } else {
-            entete(out, 200, type(f.toString()), Files.size(f), "Last-Modified: " + date + "\r\n");
-            if (corps) Files.copy(f, out);
+            String derniere = "Last-Modified: " + date + "\r\n";
+            // Les SWF et les sons sont déjà compressés.
+            if (gzip && f.toString().matches(".*\\.(js|wasm|html|xml|css)")) {
+                byte[] b = COMPRESSES.computeIfAbsent(f, Serveur::compresser);
+                entete(out, 200, type(f.toString()), b.length, cache,
+                        new String[] {derniere, "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n"});
+                if (corps) out.write(b);
+            } else {
+                entete(out, 200, type(f.toString()), Files.size(f), cache, new String[] {derniere});
+                if (corps) Files.copy(f, out);
+            }
         }
         out.flush();
+    }
+
+    static byte[] compresser(Path f) {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        try (OutputStream gz = new GZIPOutputStream(b)) {
+            Files.copy(f, gz);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return b.toByteArray();
     }
 
     static void relaisHttp(OutputStream out, String cible, boolean corps) throws IOException {
