@@ -14,8 +14,12 @@ mkdir -p "$(dirname "$sortie")"
 cp -R "$source/client" "$sortie"
 rm -f "$sortie/Dofus.exe" "$sortie/dofus.dll" "$sortie/Dofus.html"    # remplacés par Ruffle
 
-perl "$source/patches/appliquer.pl" "$sortie" --sans-sauvegarde
-perl "$ici/patches/appliquer.pl" "$sortie" --sans-sauvegarde
+# Les patchs des deux dépôts en une fois : certains modifient le même fichier, à partir du même original.
+patchs=$(mktemp -d)
+trap 'rm -rf "$patchs"' EXIT
+cp "$source/patches/"*.pl "$patchs/"
+cp "$ici/patches/"*.pl "$patchs/"
+perl "$patchs/appliquer.pl" "$sortie" --sans-sauvegarde
 perl "$ici/outils/copier-polices.pl" "$sortie"
 ${ELARGIR:-java "$ici/outils/ElargirImports.java"} "$sortie"
 find "$sortie" -name '*.avant-ruffle' -delete

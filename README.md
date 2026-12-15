@@ -16,6 +16,7 @@ Le client vient du dépôt [Emu129-client](https://github.com/RawZ06/Emu129-clie
 | Adaptation | Effet sous Ruffle |
 |---|---|
 | `patches/loader-chat-defilement.pl` | Le chat ne remonte plus en haut à chaque message. |
+| `patches/core-message-carte.pl` | « Chargement de la carte » ne reste plus affiché après un changement de carte. |
 | `outils/copier-polices.pl` | Polices d'origine (Verdana) au lieu d'Arial. |
 | `outils/ElargirImports.java` | Cartes, objets et équipements visibles. |
 
