@@ -3,5 +3,5 @@
 *.env text eol=lf
 mac/* text eol=lf
 
-.env.exemple text eol=lf
+.env.example text eol=lf
 compose.yaml text eol=lf

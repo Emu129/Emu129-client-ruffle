@@ -1,30 +1,30 @@
 # Serveur maison : le serveur Emu129 et le client navigateur sur une même machine.
-# Copier .env.exemple en .env, le remplir, puis : docker compose up -d
+# Copier .env.example en .env, le remplir, puis : docker compose up -d
 services:
-  serveur:
+  server:
     image: ghcr.io/rawz06/emu129:latest
     restart: unless-stopped
     environment:
       # Adresse que le serveur donne aux clients pour rejoindre le jeu.
-      EMU_NETWORK_PUBLICADDRESS: "${ADRESSE_SERVEUR:?adresse IPv4 de cette machine}"
-      EMU_SERVER_NAME: "${NOM_SERVEUR:-Mon serveur}"
+      EMU_NETWORK_PUBLICADDRESS: "${SERVER_ADDRESS:?IPv4 address of this machine}"
+      EMU_SERVER_NAME: "${SERVER_NAME:-Emu129}"
       # Compte créé au tout premier lancement seulement.
-      EMU_DEFAULTACCOUNT_USERNAME: "${ADMIN_COMPTE:-admin}"
-      EMU_DEFAULTACCOUNT_PASSWORD: "${ADMIN_MOT_DE_PASSE:?mot de passe du premier compte}"
+      EMU_DEFAULTACCOUNT_USERNAME: "${ADMIN_USERNAME:-admin}"
+      EMU_DEFAULTACCOUNT_PASSWORD: "${ADMIN_PASSWORD:?password of the first account}"
     ports:
       - "450:450"      # connexion
       - "5555:5555"    # jeu
       - "8080:8080"    # fichiers lang
     volumes:
       - emu129-data:/emu129
-      - "${DOSSIER_CARTES:?dossier des cartes, client/data/maps du dépôt Emu129-client}:/dofus/client/data/maps:ro"
+      - "${MAPS_DIRECTORY:?maps directory, client/data/maps of the Emu129-client repository}:/dofus/client/data/maps:ro"
   client:
     image: ghcr.io/rawz06/emu129-client-ruffle:latest
     restart: unless-stopped
-    depends_on: [serveur]
+    depends_on: [server]
     environment:
-      EMU_HOST: serveur
-      EMU_PUBLIC_ADDRESS: "${ADRESSE_SERVEUR}"
+      EMU_HOST: server
+      EMU_PUBLIC_ADDRESS: "${SERVER_ADDRESS}"
     ports:
       - "8000:8000"
 

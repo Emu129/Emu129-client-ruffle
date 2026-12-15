@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Prépare le client pour Ruffle à partir du dépôt Emu129-client.
+#
+#   tools/prepare.sh <dépôt Emu129-client> <dossier de sortie>
+#
+# Le client d'origine n'est jamais modifié. Demande Perl et Java 17 ou plus.
+set -euo pipefail
+[ $# -eq 2 ] || { echo "usage: $0 <Emu129-client repository> <output directory>" >&2; exit 1; }
+source=$1 output=$2
+root=$(cd "$(dirname "$0")/.." && pwd)
+[ ! -e "$output" ] || { echo "$output already exists" >&2; exit 1; }
+
+mkdir -p "$(dirname "$output")"
+cp -R "$source/client" "$output"
+rm -f "$output/Dofus.exe" "$output/dofus.dll" "$output/Dofus.html"    # remplacés par Ruffle
+
+# Les patchs des deux dépôts en une fois : certains modifient le même fichier, à partir du même original.
+patches=$(mktemp -d)
+trap 'rm -rf "$patches"' EXIT
+cp "$source/patches/"*.pl "$patches/"
+cp "$root/patches/"*.pl "$patches/"
+perl "$patches/apply.pl" "$output" --no-backup
+perl "$root/tools/copy-fonts.pl" "$output"
+${SPLIT_ACCESSORIES:-java "$root/tools/SplitAccessories.java"} "$output"
+${WIDEN_IMPORTS:-java "$root/tools/WidenImports.java"} "$output"
+find "$output" -name '*.before-ruffle' -delete

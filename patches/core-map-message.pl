@@ -8,21 +8,21 @@ use strict;
 use warnings;
 
 # Deux blocs qui se suivent : ajout de l'attente, puis ajout du message, à la file d'actions.
-my ($START, $ATTENTE, $MESSAGE) = (6447635, 86, 121);
-my $FIN = pack 'H*', '0403083552' . '17';    # sequencer.addAction(...)
+my ($START, $WAIT, $MESSAGE) = (6447635, 86, 121);
+my $END = pack 'H*', '0403083552' . '17';    # sequencer.addAction(...)
 
 return {
-    fichier  => 'modules/core.swf',
+    file  => 'modules/core.swf',
     md5      => '86f85a0554cbc28cf0277f48eb1f6f78',
-    modifier => sub {
+    apply => sub {
         my ($swf) = @_;
-        my $attente = substr $swf, $START, $ATTENTE;
-        my $message = substr $swf, $START + $ATTENTE, $MESSAGE;
-        die "blocs introuvables\n"
-            unless substr($attente, 3, 7) eq pack('H*', '07320000000403')
-            && substr($message, 3, 2) eq pack('H*', '0842')
-            && substr($attente, -6) eq $FIN && substr($message, -6) eq $FIN;
-        substr($swf, $START, $ATTENTE + $MESSAGE) = $message . $attente;
+        my $wait_block = substr $swf, $START, $WAIT;
+        my $message_block = substr $swf, $START + $WAIT, $MESSAGE;
+        die "blocks not found\n"
+            unless substr($wait_block, 3, 7) eq pack('H*', '07320000000403')
+            && substr($message_block, 3, 2) eq pack('H*', '0842')
+            && substr($wait_block, -6) eq $END && substr($message_block, -6) eq $END;
+        substr($swf, $START, $WAIT + $MESSAGE) = $message_block . $wait_block;
         return $swf;
     },
 };

@@ -1,0 +1,262 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-2025, ruffle: WINDOWS }
+          - { name: Mac, os: macos-15, ruffle: MAC }
+          - { name: Linux, os: ubuntu-24.04, ruffle: LINUX }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Refuse a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::The builds contain Ankama files, this repository must stay private."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/prepare
+        with:
+          deploy-key: ${{ secrets.EMU129_CLIENT_KEY }}
+          ruffle: ${{ matrix.ruffle }}
+          # ADRESSE_SERVEUR : ancien nom de la variable, encore accepté.
+          server-address: ${{ vars.SERVER_ADDRESS || vars.ADRESSE_SERVEUR }}
+
+      - name: Version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then version=${REF_NAME#v}; else version=0.0.0; fi
+          [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Invalid version: $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build the relay
+        run: bash relay/build.sh dist/relay
+
+      # Second JDK, pour les Mac Intel. Il devient aussi le JAVA_HOME de la suite (Rosetta).
+      - uses: actions/setup-java@v6
+        if: runner.os == 'macOS'
+        id: intel
+        with:
+          distribution: temurin
+          java-version: "21"
+          architecture: x64
+
+      - name: Build the relay for Mac, M and Intel
+        if: runner.os == 'macOS'
+        env:
+          INTEL: ${{ steps.intel.outputs.path }}
+        run: |
+          mkdir dist/relay-mac
+          mv dist/relay dist/relay-mac/arm64
+          bash relay/build.sh dist/relay-mac/x86_64 "$INTEL"
+          mv dist/relay-mac dist/relay
+          lipo dist/relay/arm64/bin/java -verify_arch arm64
+          lipo dist/relay/x86_64/bin/java -verify_arch x86_64
+
+      - name: Test the relay
+        run: |
+          for java in dist/relay/bin/java dist/relay/*/bin/java; do
+            [ -f "$java" ] || [ -f "$java.exe" ] || continue
+            "$java" -Djava.io.tmpdir=dist -m relay/relay.Relay https://localhost java --version
+            cat dist/emu129-relay.log
+            grep -q 'Relay ready' dist/emu129-relay.log
+          done
+          rm dist/emu129-relay.log
+
+      - name: Build the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Cannot install Inno Setup" }
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup *\ISCC.exe" | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          $server = if (Test-Path dist\client\server.txt) { (Get-Content dist\client\server.txt).Trim() } else { "127.0.0.1" }
+          & $iscc.FullName /Qp "/DAppVersion=$env:VERSION" "/DServer=$server" installer\emu129-client-ruffle.iss
+          if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
+
+      - name: Test the silent installation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\*.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP 'installed-client'
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$target`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer returned $($p.ExitCode)" }
+          $source = (Resolve-Path dist\client).Path
+          $count = 0
+          foreach ($file in Get-ChildItem $source -Recurse -File -Force) {
+            $copy = Join-Path "$target\client" $file.FullName.Substring($source.Length + 1)
+            if ((Get-FileHash $file.FullName).Hash -ne (Get-FileHash $copy).Hash) { throw "Different file: $copy" }
+            $count++
+          }
+          if ($count -eq 0) { throw "No file checked" }
+          if (-not (Test-Path "$target\ruffle\ruffle.exe")) { throw "ruffle.exe missing" }
+          if (-not (Test-Path "$target\relay\bin\javaw.exe")) { throw "relay missing" }
+          "$count identical files installed"
+
+      - name: Build the Mac app
+        if: runner.os == 'macOS'
+        run: bash mac/build.sh "$VERSION"
+
+      - name: Test the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict "dist/Dofus Emu129.app"
+          lipo "dist/Dofus Emu129.app/Contents/MacOS/ruffle" -verify_arch arm64 x86_64
+          hdiutil verify dist/*.dmg
+          "dist/Dofus Emu129.app/Contents/MacOS/launcher" > launch.log 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x dist/screenshot-mac.png || true
+          if kill -0 $pid 2>/dev/null; then kill $pid; echo "The client is still running after 25 s"
+          else echo "::warning::The client stopped on the CI machine (may differ from a real Mac)"; fi
+          tail -n 30 launch.log
+
+      - name: Build the Linux archive
+        if: runner.os == 'Linux'
+        run: bash linux/build.sh "$VERSION"
+
+      - name: Test the Linux archive
+        if: runner.os == 'Linux'
+        run: |
+          mkdir test
+          tar -xzf dist/*.tar.gz -C test
+          missing=$(ldd test/*/ruffle/ruffle | grep 'not found' || true)
+          [ -z "$missing" ] || echo "::warning::Libraries missing on the CI machine: $missing"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick libasound2t64 libudev1 libxkbcommon-x11-0 mesa-vulkan-drivers >/dev/null
+          Xvfb :9 -screen 0 1280x1024x24 &
+          export DISPLAY=:9
+          sleep 2
+          test/*/launch.sh > launch.log 2>&1 &
+          pid=$!
+          sleep 25
+          import -window root dist/screenshot-linux.png || true
+          if kill -0 $pid 2>/dev/null; then kill $pid; echo "The client is still running after 25 s"
+          else echo "::warning::The client stopped on the CI machine, which has no graphics card"; fi
+          tail -n 30 launch.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.tar.gz
+            dist/screenshot-*.png
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Refuse a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::The image contains Ankama files, this repository must stay private."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/prepare
+        with:
+          deploy-key: ${{ secrets.EMU129_CLIENT_KEY }}
+          ruffle: WEB
+
+      # La page ne mène qu'au serveur qui lui est relié : pour le joueur, il est toujours en ligne.
+      - name: Name the server of the page
+        run: |
+          sed -i 's|<connserver name="Local"|<connserver name="En ligne"|' dist/client/config.xml
+          grep -q '<connserver name="En ligne"' dist/client/config.xml
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build for the test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: web/Dockerfile
+          load: true
+          tags: test
+
+      - name: Test the image
+        run: |
+          docker run -d --name test -p 127.0.0.1:8000:8000 -e EMU_PUBLIC_ADDRESS=game.test test
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/settings.js | grep 'game\.test'
+          for f in "" client/loader.swf ruffle/ruffle.js; do curl -fsS -o /dev/null "http://127.0.0.1:8000/$f"; done
+          docker logs test
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # latest sur main, plus le numéro de version sur un tag.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,format=short
+
+      - name: Publish
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: web/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [desktop, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+        run: gh release create "$REF_NAME" *.exe *.dmg *.tar.gz --verify-tag --title "Ruffle client $REF_NAME" --notes "Emu129 client with Ruffle, for Windows, Mac and Linux. Private use, do not redistribute."

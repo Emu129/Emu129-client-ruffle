@@ -1,0 +1,242 @@
+package relay;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+/**
+ * Relie un client de bureau à un serveur Emu129 hébergé derrière HTTPS, par le même chemin que la version navigateur.
+ *
+ *  - 127.0.0.1:14500  connexion, vers wss://serveur/ws/login
+ *  - 127.0.0.1:15555  jeu, vers wss://serveur/ws/game
+ *  - 127.0.0.1:18080  fichiers lang, vers https://serveur/dofus/
+ *
+ * Le serveur annonce au client l'adresse de son port de jeu : le relais y met la sienne à la place.
+ *
+ * Lancement : java -m relay/relay.Relay <https://serveur> <commande du client...>
+ * Le relais s'arrête avec le client. Journal : emu129-relay.log, dans le dossier temporaire.
+ */
+public class Relay {
+    static final int LOGIN_PORT = 14500;
+    static final int GAME_PORT = 15555;
+    static final int HTTP_PORT = 18080;
+
+    static final Path LOG_FILE = Path.of(System.getProperty("java.io.tmpdir"), "emu129-relay.log");
+    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+
+    static String server;
+
+    public static void main(String[] args) throws Exception {
+        if (args.length < 2 || !args[0].matches("https?://[A-Za-z0-9.-]+(:[0-9]+)?/?")) {
+            System.err.println("usage: Relay <https://server> <client command...>");
+            System.exit(2);
+        }
+        server = args[0].replaceFirst("/$", "");
+        Files.deleteIfExists(LOG_FILE);
+        try {
+            start();
+            log("Relay ready for " + server);
+        } catch (IOException e) {
+            // Le client s'ouvre quand même : le serveur « Local » n'a pas besoin du relais.
+            log("Relay not started, a port is already in use (client already open?)", e);
+        }
+        Process client = new ProcessBuilder(Arrays.asList(args).subList(1, args.length)).inheritIO().start();
+        System.exit(client.waitFor());
+    }
+
+    /** Ouvre les trois ports, ou aucun : le client ne doit pas parler à deux serveurs différents. */
+    static void start() throws IOException {
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        ServerSocket login = new ServerSocket(LOGIN_PORT, 5, loopback);
+        ServerSocket game = null;
+        HttpServer http;
+        try {
+            game = new ServerSocket(GAME_PORT, 5, loopback);
+            http = HttpServer.create(new InetSocketAddress(loopback, HTTP_PORT), 0);
+        } catch (IOException e) {
+            login.close();
+            if (game != null) game.close();
+            throw e;
+        }
+        http.createContext("/dofus/", Relay::serveFile);
+        http.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        http.start();
+        listen(login, "/ws/login");
+        listen(game, "/ws/game");
+    }
+
+    static void listen(ServerSocket listener, String path) {
+        Thread.ofPlatform().daemon().start(() -> {
+            while (true) {
+                try {
+                    Socket client = listener.accept();
+                    Thread.ofVirtual().start(() -> relay(client, path));
+                } catch (IOException e) {
+                    log("Port closed", e);
+                    return;
+                }
+            }
+        });
+    }
+
+    static void relay(Socket client, String path) {
+        try (client) {
+            client.setTcpNoDelay(true);
+            WebSocket remote = HTTP.newWebSocketBuilder()
+                    .connectTimeout(Duration.ofSeconds(10))
+                    .header("Origin", server)
+                    .buildAsync(URI.create(server.replaceFirst("^http", "ws") + path), new ToClient(client, path.equals("/ws/login")))
+                    .join();
+            try {
+                byte[] buffer = new byte[65_536];
+                int n;
+                while ((n = client.getInputStream().read(buffer)) > 0) {
+                    remote.sendBinary(ByteBuffer.wrap(buffer, 0, n), true).join();
+                }
+            } catch (IOException e) {
+                // le client a fermé sa connexion, ou le serveur la sienne
+            } finally {
+                remote.abort();
+            }
+        } catch (IOException | CompletionException e) {
+            log("Cannot connect to " + server + path, e);
+        }
+    }
+
+    /** Écrit dans la connexion du client ce que le serveur envoie. */
+    static final class ToClient implements WebSocket.Listener {
+        private final Socket client;
+        private final boolean login;
+        /** Début d'un message de connexion dont la fin n'est pas encore arrivée. */
+        private final ByteArrayOutputStream pending = new ByteArrayOutputStream();
+
+        ToClient(Socket client, boolean login) {
+            this.client = client;
+            this.login = login;
+        }
+
+        @Override
+        public CompletionStage<?> onBinary(WebSocket remote, ByteBuffer data, boolean last) {
+            byte[] d = new byte[data.remaining()];
+            data.get(d);
+            try {
+                client.getOutputStream().write(login ? completeMessages(d) : d);
+                remote.request(1);
+            } catch (IOException e) {
+                remote.abort();
+            }
+            return null;
+        }
+
+        /** Messages complets reçus jusqu'ici, terminés par un octet nul. */
+        private byte[] completeMessages(byte[] received) {
+            ByteArrayOutputStream ready = new ByteArrayOutputStream();
+            for (byte b : received) {
+                if (b != 0) {
+                    pending.write(b);
+                } else {
+                    ready.writeBytes(withRelayAddress(pending.toString(StandardCharsets.UTF_8))
+                            .getBytes(StandardCharsets.UTF_8));
+                    ready.write(0);
+                    pending.reset();
+                }
+            }
+            return ready.toByteArray();
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket remote, int code, String reason) {
+            close();
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket remote, Throwable error) {
+            log("Connection to the server lost", error);
+            close();
+        }
+
+        void close() {
+            try {
+                client.close();
+            } catch (IOException e) {
+                // déjà fermée
+            }
+        }
+    }
+
+    /**
+     * Remplace l'adresse du serveur de jeu par celle du relais. AXK : IP sur 8 caractères, port sur 3, puis ticket.
+     * AYK : ip:port;ticket, en clair.
+     */
+    static String withRelayAddress(String message) {
+        String ticket;
+        if (message.startsWith("AXK") && message.length() > 14) ticket = message.substring(14);
+        else if (message.startsWith("AYK")) ticket = message.substring(message.indexOf(';') + 1);
+        else return message;
+        return "AYK127.0.0.1:" + GAME_PORT + ";" + ticket;
+    }
+
+    static void serveFile(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(server + exchange.getRequestURI().getRawPath()))
+                    .timeout(Duration.ofSeconds(30)).build();
+            HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() != 200) log(response.statusCode() + " for " + request.uri());
+            response.headers().firstValue("Content-Type")
+                    .ifPresent(type -> exchange.getResponseHeaders().set("Content-Type", type));
+            byte[] body = response.body();
+            exchange.sendResponseHeaders(response.statusCode(), body.length == 0 ? -1 : body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException e) {
+            log("Cannot fetch file from " + server, e);
+            throw e;
+        }
+    }
+
+    static void log(String message, Throwable error) {
+        StringWriter detail = new StringWriter();
+        error.printStackTrace(new PrintWriter(detail));
+        log(message + System.lineSeparator() + detail);
+    }
+
+    static synchronized void log(String message) {
+        try {
+            Files.write(LOG_FILE, List.of(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS) + " " + message),
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            System.err.println(message);
+        }
+    }
+}

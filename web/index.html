@@ -5,20 +5,20 @@
 <title>Dofus Emu129</title>
 <style>
   html, body { margin: 0; height: 100%; background: #29261F; overflow: hidden; }
-  #jeu { width: 100vw; height: 100vh; }
-  #jeu ruffle-player, #jeu ruffle-embed { width: 100%; height: 100%; display: block; }
+  #game { width: 100vw; height: 100vh; }
+  #game ruffle-player, #game ruffle-embed { width: 100%; height: 100%; display: block; }
 </style>
 </head>
 <body>
-<div id="jeu"></div>
-<script src="reglages.js"></script>
+<div id="game"></div>
+<script src="settings.js"></script>
 <script>
   // Le client se connecte en TCP à 127.0.0.1:450 (config.xml), puis au serveur de jeu, à l'adresse que
   // le serveur annonce. Ruffle n'a pas de TCP : le programme qui sert cette page relaie les deux.
   const ws = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/";
-  const relais = [{ host: "127.0.0.1", port: 450, proxyUrl: ws + "connexion" }];
-  for (const hote of new Set(["127.0.0.1", "localhost", window.reglages.adresseJeu])) {
-    relais.push({ host: hote, port: window.reglages.portJeu, proxyUrl: ws + "jeu" });
+  const socketProxies = [{ host: "127.0.0.1", port: 450, proxyUrl: ws + "login" }];
+  for (const host of new Set(["127.0.0.1", "localhost", window.settings.gameAddress])) {
+    socketProxies.push({ host, port: window.settings.gamePort, proxyUrl: ws + "game" });
   }
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
@@ -28,7 +28,7 @@
     splashScreen: false,
     letterbox: "on",
     contextMenu: "rightClickOnly",
-    socketProxy: relais,
+    socketProxy: socketProxies,
     // config.xml vise le port HTTP du serveur, pour le lang : il est relayé aussi.
     urlRewriteRules: [[/^http:\/\/127\.0\.0\.1:8080\/dofus\/(.*)$/, location.origin + "/dofus/$1"]],
     logLevel: "error",
@@ -41,132 +41,132 @@
   // plusieurs Mo y est synchrone (freezes). On garde donc ces gros objets en mémoire,
   // recopiés en arrière-plan dans IndexedDB, et rechargés au démarrage.
   const cache = new Map();
-  const gros = (k) => typeof k === "string" && /\/ANK[A-Z_]*SO/.test(k);
-  let base = null;
-  const enAttente = new Set();
-  let minuteur = null;
-  function sauver() {
-    minuteur = null;
-    if (!base) return;
-    const tx = base.transaction("so", "readwrite");
+  const isLarge = (k) => typeof k === "string" && /\/ANK[A-Z_]*SO/.test(k);
+  let database = null;
+  const pendingKeys = new Set();
+  let saveTimer = null;
+  function save() {
+    saveTimer = null;
+    if (!database) return;
+    const tx = database.transaction("so", "readwrite");
     const st = tx.objectStore("so");
-    for (const k of enAttente) cache.has(k) ? st.put(cache.get(k), k) : st.delete(k);
-    enAttente.clear();
+    for (const k of pendingKeys) cache.has(k) ? st.put(cache.get(k), k) : st.delete(k);
+    pendingKeys.clear();
   }
-  function marquer(k) { enAttente.add(k); if (!minuteur) minuteur = setTimeout(sauver, 3000); }
+  function markDirty(k) { pendingKeys.add(k); if (!saveTimer) saveTimer = setTimeout(save, 3000); }
   // Ruffle lit et écrit localStorage[clé] directement : on lui donne un Proxy.
-  const vrai = window.localStorage;
-  const ecrire = (k, v) => { cache.set(k, String(v)); marquer(k); };
-  const effacer = (k) => { cache.delete(k); marquer(k); };
-  const methodes = {
-    getItem: (k) => gros(k) ? (cache.has(k) ? cache.get(k) : null) : vrai.getItem(k),
-    setItem: (k, v) => gros(k) ? ecrire(k, v) : vrai.setItem(k, v),
-    removeItem: (k) => gros(k) ? effacer(k) : vrai.removeItem(k),
+  const nativeStorage = window.localStorage;
+  const write = (k, v) => { cache.set(k, String(v)); markDirty(k); };
+  const remove = (k) => { cache.delete(k); markDirty(k); };
+  const methods = {
+    getItem: (k) => isLarge(k) ? (cache.has(k) ? cache.get(k) : null) : nativeStorage.getItem(k),
+    setItem: (k, v) => isLarge(k) ? write(k, v) : nativeStorage.setItem(k, v),
+    removeItem: (k) => isLarge(k) ? remove(k) : nativeStorage.removeItem(k),
   };
-  const proxy = new Proxy(vrai, {
+  const proxy = new Proxy(nativeStorage, {
     get(t, k) {
-      if (k in methodes) return methodes[k];
-      if (gros(k)) return cache.get(k);
+      if (k in methods) return methods[k];
+      if (isLarge(k)) return cache.get(k);
       const v = Reflect.get(t, k);
       return typeof v === "function" ? v.bind(t) : v;
     },
-    set(t, k, v) { if (gros(k)) ecrire(k, v); else t[k] = v; return true; },
-    deleteProperty(t, k) { if (gros(k)) effacer(k); else delete t[k]; return true; },
-    has(t, k) { return gros(k) ? cache.has(k) : k in t; },
+    set(t, k, v) { if (isLarge(k)) write(k, v); else t[k] = v; return true; },
+    deleteProperty(t, k) { if (isLarge(k)) remove(k); else delete t[k]; return true; },
+    has(t, k) { return isLarge(k) ? cache.has(k) : k in t; },
     ownKeys(t) { return [...new Set([...Reflect.ownKeys(t), ...cache.keys()])]; },
     getOwnPropertyDescriptor(t, k) {
-      if (gros(k)) return cache.has(k) ? { value: cache.get(k), writable: true, enumerable: true, configurable: true } : undefined;
+      if (isLarge(k)) return cache.has(k) ? { value: cache.get(k), writable: true, enumerable: true, configurable: true } : undefined;
       return Reflect.getOwnPropertyDescriptor(t, k);
     },
   });
   Object.defineProperty(window, "localStorage", { value: proxy, configurable: true });
 
-  window.stockagePret = new Promise((ok) => {
+  window.storageReady = new Promise((ok) => {
     const req = indexedDB.open("dofus129-ruffle", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("so");
     req.onerror = () => ok();
     req.onsuccess = () => {
-      base = req.result;
-      const st = base.transaction("so", "readonly").objectStore("so");
-      const curseur = st.openCursor();
-      curseur.onsuccess = () => {
-        const c = curseur.result;
+      database = req.result;
+      const st = database.transaction("so", "readonly").objectStore("so");
+      const cursor = st.openCursor();
+      cursor.onsuccess = () => {
+        const c = cursor.result;
         if (c) { cache.set(c.key, c.value); c.continue(); return; }
         // anciens essais : déplacer ce qui traîne dans localStorage
-        for (let i = vrai.length - 1; i >= 0; i--) {
-          const k = vrai.key(i);
-          if (gros(k)) { ecrire(k, vrai.getItem(k)); vrai.removeItem(k); }
+        for (let i = nativeStorage.length - 1; i >= 0; i--) {
+          const k = nativeStorage.key(i);
+          if (isLarge(k)) { write(k, nativeStorage.getItem(k)); nativeStorage.removeItem(k); }
         }
         ok();
       };
-      curseur.onerror = () => ok();
+      cursor.onerror = () => ok();
     };
   });
-  window.addEventListener("pagehide", sauver);
+  window.addEventListener("pagehide", save);
 </script>
 <script>
   // Ruffle recalcule ce qui est sous la souris à chaque image de l'écran, alors que le jeu tourne à 20 par seconde :
   // un écran à 144 Hz occupait tout un processeur. 60 par seconde au plus.
-  const image = window.requestAnimationFrame.bind(window);
-  let derniere = 0;
-  window.requestAnimationFrame = function attendre(suite) {
-    return image((t) => {
-      if (t - derniere < 1000 / 60 - 1.5) { attendre(suite); return; }
-      derniere = t;
-      suite(t);
+  const nextFrame = window.requestAnimationFrame.bind(window);
+  let lastFrame = 0;
+  window.requestAnimationFrame = function throttled(callback) {
+    return nextFrame((t) => {
+      if (t - lastFrame < 1000 / 60 - 1.5) { throttled(callback); return; }
+      lastFrame = t;
+      callback(t);
     });
   };
 
   // Ruffle agrandit sa mémoire par blocs de 64 Ko, et chaque agrandissement coûte environ 1 ms : une fenêtre qui en
   // demande beaucoup figeait le jeu. On la réserve donc d'avance, par gros blocs
   // aussitôt rendus à Ruffle. Le système ne fournit réellement cette mémoire que si elle sert.
-  const MO = 2 ** 20;
-  function reserver(ruffle) {
+  const MB = 2 ** 20;
+  function reserveMemory(ruffle) {
     if (!ruffle.__wbindgen_malloc) return;
-    const agrandir = (taille) => {
+    const grow = (size) => {
       try {
-        ruffle.__wbindgen_free(ruffle.__wbindgen_malloc(taille, 8) >>> 0, taille, 8);
+        ruffle.__wbindgen_free(ruffle.__wbindgen_malloc(size, 8) >>> 0, size, 8);
         return true;
       } catch (e) {
         return false;    // l'appareil n'a pas cette place : Ruffle se débrouille comme avant
       }
     };
-    [512 * MO, 256 * MO].some(agrandir);
-    let taille = ruffle.memory.buffer.byteLength;
+    [512 * MB, 256 * MB].some(grow);
+    let size = ruffle.memory.buffer.byteLength;
     setInterval(() => {
-      if (ruffle.memory.buffer.byteLength === taille) return;
-      agrandir(256 * MO);
-      taille = ruffle.memory.buffer.byteLength;
+      if (ruffle.memory.buffer.byteLength === size) return;
+      grow(256 * MB);
+      size = ruffle.memory.buffer.byteLength;
     }, 1000);
   }
-  for (const nom of ["instantiate", "instantiateStreaming"]) {
-    const origine = WebAssembly[nom];
-    WebAssembly[nom] = async (...arguments_) => {
-      const resultat = await origine.apply(WebAssembly, arguments_);
-      reserver((resultat.instance || resultat).exports);
-      return resultat;
+  for (const name of ["instantiate", "instantiateStreaming"]) {
+    const original = WebAssembly[name];
+    WebAssembly[name] = async (...args) => {
+      const result = await original.apply(WebAssembly, args);
+      reserveMemory((result.instance || result).exports);
+      return result;
     };
   }
 
   // Les fichiers du jeu sont demandés à une adresse qui contient leur version : le navigateur les garde sans rien
   // redemander au serveur. Ruffle continue de voir l'adresse d'origine, dont dépendent ses sauvegardes.
-  const demander = window.fetch.bind(window);
-  window.fetch = async (demande, options) => {
-    const url = new URL(demande.url || demande, location.href);
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (request, options) => {
+    const url = new URL(request.url || request, location.href);
     if (url.origin !== location.origin || !/^\/client\/(clips|modules|audio|data|styles)\//.test(url.pathname)
-        || (demande.method || "GET") !== "GET") return demander(demande, options);
-    const reponse = await demander("/v/" + window.reglages.version + url.pathname, options);
-    Object.defineProperty(reponse, "url", { value: url.href });
-    return reponse;
+        || (request.method || "GET") !== "GET") return nativeFetch(request, options);
+    const response = await nativeFetch("/v/" + window.settings.version + url.pathname, options);
+    Object.defineProperty(response, "url", { value: url.href });
+    return response;
   };
 </script>
 <script src="ruffle/ruffle.js"></script>
 <script>
   window.addEventListener("load", async () => {
-    await window.stockagePret;
+    await window.storageReady;
     const player = window.RufflePlayer.newest().createPlayer();
-    document.getElementById("jeu").appendChild(player);
-    window.joueur = player;
+    document.getElementById("game").appendChild(player);
+    window.player = player;
     player.ruffle().load({
       url: "client/loader.swf",
       base: "client/",

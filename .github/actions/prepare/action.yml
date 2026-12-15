@@ -1,0 +1,52 @@
+name: Prepare the client
+description: Fetches Emu129-client, adapts it to Ruffle in dist/client and puts Ruffle in dist/ruffle.
+
+inputs:
+  deploy-key:
+    description: Read-only deploy key for Emu129-client (see README)
+    required: true
+  ruffle:
+    description: WINDOWS, MAC, LINUX or WEB
+    required: true
+  server-address:
+    description: Address of the home server, optional
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Check access to Emu129-client
+      shell: bash
+      env:
+        DEPLOY_KEY: ${{ inputs.deploy-key }}
+      run: |
+        [ -n "$DEPLOY_KEY" ] || { echo "::error::Missing secret EMU129_CLIENT_KEY, see the README."; exit 1; }
+
+    - uses: actions/checkout@v7
+      with:
+        repository: RawZ06/Emu129-client
+        ssh-key: ${{ inputs.deploy-key }}
+        persist-credentials: false
+        path: source
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "21"
+
+    - name: Adapt the client
+      shell: bash
+      run: bash tools/prepare.sh source dist/client
+
+    - name: Add the home server
+      if: inputs.server-address != ''
+      shell: bash
+      env:
+        SERVER_ADDRESS: ${{ inputs.server-address }}
+      run: perl source/tools/home-server.pl dist/client "$SERVER_ADDRESS"
+
+    - name: Download Ruffle
+      shell: bash
+      env:
+        RUFFLE: ${{ inputs.ruffle }}
+      run: bash tools/download-ruffle.sh "$RUFFLE"

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Télécharge la version de Ruffle fixée dans ruffle.env, vérifie son empreinte et l'extrait dans dist/ruffle.
+#
+#   tools/download-ruffle.sh <WINDOWS|MAC|LINUX|WEB>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source ruffle.env
+name=RUFFLE_$1 expected=RUFFLE_$1_SHA256
+name=${!name} expected=${!expected}
+mkdir -p dist/ruffle
+archive="dist/$name"
+curl -fsSL --retry 3 -o "$archive" "https://github.com/ruffle-rs/ruffle/releases/download/$RUFFLE_TAG/$name"
+actual=$(openssl dgst -sha256 -r "$archive" | cut -d' ' -f1)
+[ "$actual" = "$expected" ] || { echo "Unexpected Ruffle checksum: $actual" >&2; exit 1; }
+case "$name" in
+  *.zip) 7z x -y -odist/ruffle "$archive" >/dev/null ;;
+  *) tar -xzf "$archive" -C dist/ruffle ;;
+esac
+rm "$archive"

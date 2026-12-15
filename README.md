@@ -10,19 +10,20 @@ et Linux, et une image Docker qui permet de jouer dans un navigateur.
 
 Le client vient du dépôt [Emu129-client](https://github.com/RawZ06/Emu129-client), récupéré par la CI. Ici :
 
-- `patches/` et `outils/` : adaptations du client à Ruffle, appliquées par `outils/preparer.sh`.
+- `patches/` et `tools/` : adaptations du client à Ruffle, appliquées par `tools/prepare.sh`.
 - `installer/`, `mac/` et `linux/` : assemblage des versions de bureau.
+- `relay/` : relais des versions de bureau vers un serveur hébergé derrière HTTPS.
 - `web/` et `compose.yaml` : page, relais et image Docker du client navigateur.
 - `ruffle.env` : version de Ruffle embarquée.
 
 | Adaptation | Effet sous Ruffle |
 |---|---|
-| `patches/loader-chat-defilement.pl` | Le chat ne remonte plus en haut à chaque message. |
-| `patches/core-message-carte.pl` | « Chargement de la carte » ne reste plus affiché après un changement de carte. |
-| `patches/loader-file-affichage.pl` | Les fenêtres s'ouvrent sans figer le jeu. |
-| `outils/EclaterAccessoires.java`, `patches/loader-accessoires.pl` | Un personnage ne charge que les équipements qu'il porte, au lieu de tous ceux du jeu. Sans cela, la mémoire se remplit jusqu'au plantage. |
-| `outils/copier-polices.pl` | Polices d'origine (Verdana) au lieu d'Arial. |
-| `outils/ElargirImports.java` | Cartes et objets visibles. |
+| `patches/loader-chat-scroll.pl` | Le chat ne remonte plus en haut à chaque message. |
+| `patches/core-map-message.pl` | « Chargement de la carte » ne reste plus affiché après un changement de carte. |
+| `patches/loader-display-queue.pl` | Les fenêtres s'ouvrent sans figer le jeu. |
+| `tools/SplitAccessories.java`, `patches/loader-accessories.pl` | Un personnage ne charge que les équipements qu'il porte, au lieu de tous ceux du jeu. Sans cela, la mémoire se remplit jusqu'au plantage. |
+| `tools/copy-fonts.pl` | Polices d'origine (Verdana) au lieu d'Arial. |
+| `tools/WidenImports.java` | Cartes et objets visibles. |
 
 ## Accès de la CI à Emu129-client
 
@@ -45,7 +46,7 @@ Chaque push sur `main` les construit aussi : fichiers dans les artefacts de la C
 
 ## Viser un serveur maison
 
-Pour jouer sur un serveur qui tourne sur une autre machine, crée la variable `ADRESSE_SERVEUR` dans ce dépôt :
+Pour jouer sur un serveur qui tourne sur une autre machine, crée la variable `SERVER_ADDRESS` dans ce dépôt :
 Settings, Secrets and variables, Actions, onglet Variables. Valeur : l'adresse IPv4 fixe de cette machine, par exemple
 `192.168.1.50`. Les versions publiées ensuite proposent deux serveurs dans **Perso** : **En ligne** (cette adresse) et **Local**.
 Les ports attendus sont 450, 5555 et 8080.
@@ -53,7 +54,7 @@ Les ports attendus sont 450, 5555 et 8080.
 Si le serveur est hébergé derrière HTTPS avec l'image du client navigateur (Dokploy, Traefik), mets plutôt l'adresse de
 cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un petit relais, lancé et arrêté avec lui,
 qui utilise le même chemin que la version navigateur : seul le port 443 sert, et tout est chiffré. Il suffit de choisir
-**Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relais.log` dans le dossier temporaire de l'ordinateur.
+**Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relay.log` dans le dossier temporaire de l'ordinateur.
 
 ## Installer
 
@@ -64,7 +65,7 @@ le serveur doit tourner sur la même machine que le client.
 - **Mac** : ouvre le `.dmg` et glisse « Dofus Emu129 » dans Applications. L'application n'est pas signée par Apple :
   au premier lancement macOS la bloque, il faut l'autoriser dans Réglages Système, Confidentialité et sécurité,
   « Ouvrir quand même ».
-- **Linux** (x86_64) : extrais `Emu129-Client-Ruffle-Linux-<version>.tar.gz` et lance `./lancer.sh`. Il faut ALSA
+- **Linux** (x86_64) : extrais `Emu129-Client-Ruffle-Linux-<version>.tar.gz` et lance `./launch.sh`. Il faut ALSA
   (`libasound2`) et, sous X11, `libxkbcommon-x11`, présents sur la plupart des distributions de bureau.
 
 ## Jouer dans un navigateur, avec Docker
@@ -94,7 +95,7 @@ Puis ouvre http://localhost:8000/ et choisis **Perso**, **En ligne** : c'est le 
 
 La page limite le jeu à 60 images par seconde et réserve d'avance 512 Mo de mémoire pour Ruffle (`web/index.html`). Les
 fichiers du client portent un numéro de version dans leur adresse : le navigateur les garde, et les redemande seulement
-après une mise à jour. Si tu changes des fichiers à la main, redémarre `Serveur`, qui calcule ce numéro au démarrage.
+après une mise à jour. Si tu changes des fichiers à la main, redémarre `WebServer`, qui calcule ce numéro au démarrage.
 
 ## Serveur maison
 
@@ -102,10 +103,10 @@ après une mise à jour. Si tu changes des fichiers à la main, redémarre `Serv
 réseau peuvent alors jouer avec les mêmes comptes et personnages.
 
 1. Donne une adresse IPv4 fixe à la machine (réservation DHCP dans la box).
-2. Copies-y `compose.yaml`, `.env.exemple` renommé en `.env`, et le dossier `client/data/maps` d'Emu129-client.
+2. Copies-y `compose.yaml`, `.env.example` renommé en `.env`, et le dossier `client/data/maps` d'Emu129-client.
 3. Remplis `.env`, puis lance `docker login ghcr.io` et `docker compose up -d`.
 4. Sur chaque appareil, ouvre `http://<adresse>:8000/` ou installe un client construit avec
-   `ADRESSE_SERVEUR`, et choisis **Perso**, **En ligne**.
+   `SERVER_ADDRESS`, et choisis **Perso**, **En ligne**.
 
 | Réglage du serveur | Variable d'environnement |
 |---|---|
@@ -115,4 +116,4 @@ réseau peuvent alors jouer avec les mêmes comptes et personnages.
 | Message de bienvenue | `EMU_GAME_WELCOMEMESSAGE` |
 
 Depuis l'extérieur, n'ouvre pas ces ports sur la box : le jeu n'est pas chiffré. Passe par un VPN comme Tailscale ou
-WireGuard, et mets dans `ADRESSE_SERVEUR` l'adresse de la machine dans ce VPN.
+WireGuard, et mets dans `SERVER_ADDRESS` l'adresse de la machine dans ce VPN.

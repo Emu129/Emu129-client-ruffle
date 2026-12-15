@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>lanceur</string>
+    <string>launcher</string>
     <key>CFBundleIconFile</key>
     <string>RuffleMacIcon</string>
     <key>CFBundleIdentifier</key>
