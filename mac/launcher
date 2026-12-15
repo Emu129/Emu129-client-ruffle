@@ -16,9 +16,9 @@ case "$server" in
     server=127.0.0.1 ;;
 esac
 # --spoof-url : ouvert comme simple fichier, le client refuse de démarrer (« paramètres de sécurité du lecteur Flash »).
-exec ${relay[@]+"${relay[@]}"} "$contents/MacOS/ruffle" \
+exec ${relay[@]+"${relay[@]}"} "$contents/MacOS/Dofus" \
   --config "$data/config" --save-directory "$data/saves" --cache-directory "$data/cache" \
   --socket-allow 127.0.0.1:450 --socket-allow 127.0.0.1:5555 --socket-allow 127.0.0.1:14500 --socket-allow 127.0.0.1:15555 \
   --socket-allow "$server:450" --socket-allow "$server:5555" --tcp-connections deny \
-  --filesystem-access-mode allow --letterbox on --width 1100 --height 860 \
+  --filesystem-access-mode allow --no-gui --letterbox on --width 1100 --height 860 \
   --spoof-url http://127.0.0.1/client/loader.swf -PallowResize=true loader.swf

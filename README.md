@@ -24,6 +24,7 @@ Le client vient du dépôt [Emu129-client](https://github.com/RawZ06/Emu129-clie
 | `tools/SplitAccessories.java`, `patches/loader-accessories.pl` | Un personnage ne charge que les équipements qu'il porte, au lieu de tous ceux du jeu. Sans cela, la mémoire se remplit jusqu'au plantage. |
 | `tools/copy-fonts.pl` | Polices d'origine (Verdana) au lieu d'Arial. |
 | `tools/WidenImports.java` | Cartes et objets visibles. |
+| `tools/brand.pl` | Nom et icône de Dofus à la place de ceux de Ruffle, dans les versions de bureau. |
 
 ## Accès de la CI à Emu129-client
 
@@ -61,11 +62,12 @@ qui utilise le même chemin que la version navigateur : seul le port 443 sert, e
 Démarre d'abord le serveur Emu129, puis choisis **Perso** et **Local**. Ce choix vise `127.0.0.1` :
 le serveur doit tourner sur la même machine que le client.
 
-- **Windows** : lance `Emu129-Client-Ruffle-Setup-<version>.exe`. Il n'est pas signé, SmartScreen peut avertir.
-- **Mac** : ouvre le `.dmg` et glisse « Dofus Emu129 » dans Applications. L'application n'est pas signée par Apple :
+- **Windows** : lance `Dofus-Setup-<version>.exe`. Il n'est pas signé, SmartScreen peut avertir.
+- **Mac** : ouvre le `.dmg` et glisse « Dofus » dans Applications. L'application n'est pas signée par Apple :
   au premier lancement macOS la bloque, il faut l'autoriser dans Réglages Système, Confidentialité et sécurité,
   « Ouvrir quand même ».
-- **Linux** (x86_64) : extrais `Emu129-Client-Ruffle-Linux-<version>.tar.gz` et lance `./launch.sh`. Il faut ALSA
+- **Linux** (x86_64) : extrais `Dofus-Linux-<version>.tar.gz` et lance `./launch.sh`, qui ajoute aussi Dofus au
+  menu des applications. Il faut ALSA
   (`libasound2`) et, sous X11, `libxkbcommon-x11`, présents sur la plupart des distributions de bureau.
 
 ## Jouer dans un navigateur, avec Docker

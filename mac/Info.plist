@@ -5,13 +5,13 @@
     <key>CFBundleExecutable</key>
     <string>launcher</string>
     <key>CFBundleIconFile</key>
-    <string>RuffleMacIcon</string>
+    <string>Dofus</string>
     <key>CFBundleIdentifier</key>
     <string>fr.emu129.client-ruffle</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Dofus Emu129</string>
+    <string>Dofus</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

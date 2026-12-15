@@ -168,6 +168,8 @@ public class WebServer {
             case "swf" -> "application/x-shockwave-flash";
             case "xml" -> "text/xml";
             case "css" -> "text/css";
+            case "ico" -> "image/x-icon";
+            case "png" -> "image/png";
             case "txt" -> "text/plain";
             case "json", "map" -> "application/json";
             default -> "application/octet-stream";

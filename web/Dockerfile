@@ -7,7 +7,7 @@ FROM eclipse-temurin:21-jre
 COPY --from=build /classes /opt/emu129
 COPY dist/client /site/client
 COPY dist/ruffle /site/ruffle
-COPY web/index.html /site/
+COPY web/index.html dist/icons/dofus.ico dist/icons/dofus.png /site/
 
 ENV EMU_HOST=host.docker.internal \
     EMU_LOGIN_PORT=450 \

@@ -36,7 +36,9 @@ runs:
 
     - name: Adapt the client
       shell: bash
-      run: bash tools/prepare.sh source dist/client
+      run: |
+        bash tools/prepare.sh source dist/client
+        cp -R source/icons dist/icons
 
     - name: Add the home server
       if: inputs.server-address != ''
@@ -50,3 +52,19 @@ runs:
       env:
         RUFFLE: ${{ inputs.ruffle }}
       run: bash tools/download-ruffle.sh "$RUFFLE"
+
+    # VERSION vient du workflow.
+    - name: Give Ruffle the name and icon of Dofus
+      if: inputs.ruffle != 'WEB'
+      shell: bash
+      env:
+        RUFFLE: ${{ inputs.ruffle }}
+      run: |
+        cd dist/ruffle
+        case "$RUFFLE" in
+          WINDOWS) program=ruffle.exe branded=Dofus.exe ;;
+          MAC) program=Ruffle.app/Contents/MacOS/ruffle branded=Dofus ;;
+          LINUX) program=ruffle branded=dofus ;;
+        esac
+        perl ../../tools/brand.pl "$program" ../icons/dofus.ico "$VERSION" "$branded"
+        rm "$program"

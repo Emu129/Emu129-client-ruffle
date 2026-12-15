@@ -38,13 +38,6 @@ jobs:
 
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/prepare
-        with:
-          deploy-key: ${{ secrets.EMU129_CLIENT_KEY }}
-          ruffle: ${{ matrix.ruffle }}
-          # ADRESSE_SERVEUR : ancien nom de la variable, encore accepté.
-          server-address: ${{ vars.SERVER_ADDRESS || vars.ADRESSE_SERVEUR }}
-
       - name: Version
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -53,6 +46,13 @@ jobs:
           if [ "$REF_TYPE" = tag ]; then version=${REF_NAME#v}; else version=0.0.0; fi
           [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Invalid version: $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: ./.github/actions/prepare
+        with:
+          deploy-key: ${{ secrets.EMU129_CLIENT_KEY }}
+          ruffle: ${{ matrix.ruffle }}
+          # ADRESSE_SERVEUR : ancien nom de la variable, encore accepté.
+          server-address: ${{ vars.SERVER_ADDRESS || vars.ADRESSE_SERVEUR }}
 
       - name: Build the relay
         run: bash relay/build.sh dist/relay
@@ -116,7 +116,7 @@ jobs:
             $count++
           }
           if ($count -eq 0) { throw "No file checked" }
-          if (-not (Test-Path "$target\ruffle\ruffle.exe")) { throw "ruffle.exe missing" }
+          if (-not (Test-Path "$target\ruffle\Dofus.exe")) { throw "Dofus.exe missing" }
           if (-not (Test-Path "$target\relay\bin\javaw.exe")) { throw "relay missing" }
           "$count identical files installed"
 
@@ -127,10 +127,10 @@ jobs:
       - name: Test the Mac app
         if: runner.os == 'macOS'
         run: |
-          codesign --verify --deep --strict "dist/Dofus Emu129.app"
-          lipo "dist/Dofus Emu129.app/Contents/MacOS/ruffle" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict "dist/Dofus.app"
+          lipo "dist/Dofus.app/Contents/MacOS/Dofus" -verify_arch arm64 x86_64
           hdiutil verify dist/*.dmg
-          "dist/Dofus Emu129.app/Contents/MacOS/launcher" > launch.log 2>&1 &
+          "dist/Dofus.app/Contents/MacOS/launcher" > launch.log 2>&1 &
           pid=$!
           sleep 25
           screencapture -x dist/screenshot-mac.png || true
@@ -147,7 +147,7 @@ jobs:
         run: |
           mkdir test
           tar -xzf dist/*.tar.gz -C test
-          missing=$(ldd test/*/ruffle/ruffle | grep 'not found' || true)
+          missing=$(ldd test/*/ruffle/dofus | grep 'not found' || true)
           [ -z "$missing" ] || echo "::warning::Libraries missing on the CI machine: $missing"
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb imagemagick libasound2t64 libudev1 libxkbcommon-x11-0 mesa-vulkan-drivers >/dev/null
@@ -215,7 +215,7 @@ jobs:
         run: |
           docker run -d --name test -p 127.0.0.1:8000:8000 -e EMU_PUBLIC_ADDRESS=game.test test
           curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/settings.js | grep 'game\.test'
-          for f in "" client/loader.swf ruffle/ruffle.js; do curl -fsS -o /dev/null "http://127.0.0.1:8000/$f"; done
+          for f in "" dofus.ico client/loader.swf ruffle/ruffle.js; do curl -fsS -o /dev/null "http://127.0.0.1:8000/$f"; done
           docker logs test
 
       - uses: docker/login-action@v4
@@ -259,4 +259,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REF_NAME: ${{ github.ref_name }}
-        run: gh release create "$REF_NAME" *.exe *.dmg *.tar.gz --verify-tag --title "Ruffle client $REF_NAME" --notes "Emu129 client with Ruffle, for Windows, Mac and Linux. Private use, do not redistribute."
+        run: gh release create "$REF_NAME" *.exe *.dmg *.tar.gz --verify-tag --title "Dofus $REF_NAME" --notes "Dofus client for Emu129, for Windows, Mac and Linux. Private use, do not redistribute."

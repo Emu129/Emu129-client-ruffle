@@ -2,7 +2,9 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Dofus Emu129</title>
+<title>Dofus</title>
+<link rel="icon" href="dofus.ico" sizes="any">
+<link rel="apple-touch-icon" href="dofus.png">
 <style>
   html, body { margin: 0; height: 100%; background: #29261F; overflow: hidden; }
   #game { width: 100vw; height: 100vh; }
@@ -27,7 +29,7 @@
     unmuteOverlay: "hidden",
     splashScreen: false,
     letterbox: "on",
-    contextMenu: "rightClickOnly",
+    contextMenu: "off",
     socketProxy: socketProxies,
     // config.xml vise le port HTTP du serveur, pour le lang : il est relayé aussi.
     urlRewriteRules: [[/^http:\/\/127\.0\.0\.1:8080\/dofus\/(.*)$/, location.origin + "/dofus/$1"]],
