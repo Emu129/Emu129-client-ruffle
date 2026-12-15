@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Dofus Emu129</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #29261F; overflow: hidden; }
+  #jeu { width: 100vw; height: 100vh; }
+  #jeu ruffle-player, #jeu ruffle-embed { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<div id="jeu"></div>
+<script src="reglages.js"></script>
+<script>
+  // Le client se connecte en TCP à 127.0.0.1:450 (config.xml), puis au serveur de jeu, à l'adresse que
+  // le serveur annonce. Ruffle n'a pas de TCP : le programme qui sert cette page relaie les deux.
+  const ws = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/";
+  const relais = [{ host: "127.0.0.1", port: 450, proxyUrl: ws + "connexion" }];
+  for (const hote of new Set(["127.0.0.1", "localhost", window.reglages.adresseJeu])) {
+    relais.push({ host: hote, port: window.reglages.portJeu, proxyUrl: ws + "jeu" });
+  }
+  window.RufflePlayer = window.RufflePlayer || {};
+  window.RufflePlayer.config = {
+    publicPath: "ruffle/",
+    autoplay: "on",
+    unmuteOverlay: "hidden",
+    splashScreen: false,
+    letterbox: "on",
+    contextMenu: "rightClickOnly",
+    socketProxy: relais,
+    // config.xml vise le port HTTP du serveur, pour le lang : il est relayé aussi.
+    urlRewriteRules: [[/^http:\/\/127\.0\.0\.1:8080\/dofus\/(.*)$/, location.origin + "/dofus/$1"]],
+    logLevel: "error",
+    allowNetworking: "all",
+  };
+</script>
+<script>
+  // Ruffle range les SharedObject dans localStorage. Le client y met le lang en cache (~17 Mo),
+  // or Firefox limite localStorage à 5 Mo : il bloquait sur spells. Et chaque écriture de
+  // plusieurs Mo y est synchrone (freezes). On garde donc ces gros objets en mémoire,
+  // recopiés en arrière-plan dans IndexedDB, et rechargés au démarrage.
+  const cache = new Map();
+  const gros = (k) => typeof k === "string" && /\/ANK[A-Z_]*SO/.test(k);
+  let base = null;
+  const enAttente = new Set();
+  let minuteur = null;
+  function sauver() {
+    minuteur = null;
+    if (!base) return;
+    const tx = base.transaction("so", "readwrite");
+    const st = tx.objectStore("so");
+    for (const k of enAttente) cache.has(k) ? st.put(cache.get(k), k) : st.delete(k);
+    enAttente.clear();
+  }
+  function marquer(k) { enAttente.add(k); if (!minuteur) minuteur = setTimeout(sauver, 3000); }
+  // Ruffle lit et écrit localStorage[clé] directement : on lui donne un Proxy.
+  const vrai = window.localStorage;
+  const ecrire = (k, v) => { cache.set(k, String(v)); marquer(k); };
+  const effacer = (k) => { cache.delete(k); marquer(k); };
+  const methodes = {
+    getItem: (k) => gros(k) ? (cache.has(k) ? cache.get(k) : null) : vrai.getItem(k),
+    setItem: (k, v) => gros(k) ? ecrire(k, v) : vrai.setItem(k, v),
+    removeItem: (k) => gros(k) ? effacer(k) : vrai.removeItem(k),
+  };
+  const proxy = new Proxy(vrai, {
+    get(t, k) {
+      if (k in methodes) return methodes[k];
+      if (gros(k)) return cache.get(k);
+      const v = Reflect.get(t, k);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+    set(t, k, v) { if (gros(k)) ecrire(k, v); else t[k] = v; return true; },
+    deleteProperty(t, k) { if (gros(k)) effacer(k); else delete t[k]; return true; },
+    has(t, k) { return gros(k) ? cache.has(k) : k in t; },
+    ownKeys(t) { return [...new Set([...Reflect.ownKeys(t), ...cache.keys()])]; },
+    getOwnPropertyDescriptor(t, k) {
+      if (gros(k)) return cache.has(k) ? { value: cache.get(k), writable: true, enumerable: true, configurable: true } : undefined;
+      return Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  });
+  Object.defineProperty(window, "localStorage", { value: proxy, configurable: true });
+
+  window.stockagePret = new Promise((ok) => {
+    const req = indexedDB.open("dofus129-ruffle", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("so");
+    req.onerror = () => ok();
+    req.onsuccess = () => {
+      base = req.result;
+      const st = base.transaction("so", "readonly").objectStore("so");
+      const curseur = st.openCursor();
+      curseur.onsuccess = () => {
+        const c = curseur.result;
+        if (c) { cache.set(c.key, c.value); c.continue(); return; }
+        // anciens essais : déplacer ce qui traîne dans localStorage
+        for (let i = vrai.length - 1; i >= 0; i--) {
+          const k = vrai.key(i);
+          if (gros(k)) { ecrire(k, vrai.getItem(k)); vrai.removeItem(k); }
+        }
+        ok();
+      };
+      curseur.onerror = () => ok();
+    };
+  });
+  window.addEventListener("pagehide", sauver);
+</script>
+<script src="ruffle/ruffle.js"></script>
+<script>
+  window.addEventListener("load", async () => {
+    await window.stockagePret;
+    const player = window.RufflePlayer.newest().createPlayer();
+    document.getElementById("jeu").appendChild(player);
+    window.joueur = player;
+    player.ruffle().load({
+      url: "client/loader.swf",
+      base: "client/",
+      parameters: "allowResize=true",
+    });
+  });
+</script>
+</body>
+</html>

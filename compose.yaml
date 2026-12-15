@@ -1,0 +1,21 @@
+# Serveur Emu129 et client navigateur ensemble, puis http://localhost:8000/
+# Renseigner les deux dossiers dans un fichier .env à côté : EMU129_LANG et EMU129_CLIENT.
+services:
+  serveur:
+    image: ghcr.io/rawz06/emu129:latest
+    restart: unless-stopped
+    volumes:
+      - emu129-data:/emu129
+      - "${EMU129_LANG:?dossier qui contient lang/versions_fr.txt}:/dofus/lang:ro"
+      - "${EMU129_CLIENT:?dossier du client, celui de Dofus.exe}:/dofus/client"
+  client:
+    image: ghcr.io/rawz06/emu129-client-ruffle:latest
+    restart: unless-stopped
+    depends_on: [serveur]
+    environment:
+      EMU_HOST: serveur
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  emu129-data:

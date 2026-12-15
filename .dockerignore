@@ -1,0 +1,4 @@
+*
+!web/
+!dist/client/
+!dist/ruffle/
