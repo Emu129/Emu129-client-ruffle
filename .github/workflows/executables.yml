@@ -42,6 +42,7 @@ jobs:
         with:
           cle: ${{ secrets.EMU129_CLIENT_KEY }}
           ruffle: ${{ matrix.ruffle }}
+          adresse: ${{ vars.ADRESSE_SERVEUR }}
 
       - name: Version
         env:
@@ -60,7 +61,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Installation d'Inno Setup impossible" }
           $iscc = Get-ChildItem "C:\Program Files*\Inno Setup *\ISCC.exe" | Select-Object -First 1
           if (-not $iscc) { throw "ISCC.exe introuvable" }
-          & $iscc.FullName /Qp "/DAppVersion=$env:VERSION" installer\emu129-client-ruffle.iss
+          $serveur = if (Test-Path dist\client\serveur.txt) { (Get-Content dist\client\serveur.txt).Trim() } else { "127.0.0.1" }
+          & $iscc.FullName /Qp "/DAppVersion=$env:VERSION" "/DServeur=$serveur" installer\emu129-client-ruffle.iss
           if ($LASTEXITCODE -ne 0) { throw "Compilation échouée" }
 
       - name: Tester l'installation silencieuse

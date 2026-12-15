@@ -41,6 +41,13 @@ git push origin v1.0.0
 L'installateur `.exe`, le `.dmg` et l'archive Linux arrivent dans Releases, et l'image sur ghcr.io avec le même tag.
 Chaque push sur `main` les construit aussi : fichiers dans les artefacts de la CI, gardés un jour, et image `latest`.
 
+## Viser un serveur maison
+
+Pour jouer sur un serveur qui tourne sur une autre machine, crée la variable `ADRESSE_SERVEUR` dans ce dépôt :
+Settings, Secrets and variables, Actions, onglet Variables. Valeur : l'adresse IPv4 fixe de cette machine, par exemple
+`192.168.1.50`. Les versions publiées ensuite proposent la configuration **Maison** en premier, en plus de **Local**.
+Les ports attendus sont 450, 5555 et 8080.
+
 ## Installer
 
 Démarre d'abord le serveur Emu129, puis choisis la configuration **Local**. Elle vise `127.0.0.1` :
@@ -64,8 +71,7 @@ Serveur déjà lancé sur la même machine :
 docker run -d --name emu129-client -p 127.0.0.1:8000:8000 --add-host host.docker.internal:host-gateway ghcr.io/rawz06/emu129-client-ruffle:latest
 ```
 
-Puis ouvre http://localhost:8000/ et choisis la configuration **Local**. Pour lancer le serveur et le client ensemble,
-utilise `compose.yaml`.
+Puis ouvre http://localhost:8000/ et choisis la configuration **Local**.
 
 | Variable | Défaut | Rôle |
 |---|---|---|
@@ -76,5 +82,26 @@ utilise `compose.yaml`.
 | `EMU_PUBLIC_ADDRESS` | `127.0.0.1` | Valeur de `emu.network.public-address` du serveur |
 | `PORT` | `8000` | Port d'écoute dans le conteneur |
 
-> La page n'a pas de mot de passe et contient les fichiers du jeu : garde `127.0.0.1:` devant le port, ou place
-> devant elle un accès protégé, en HTTPS, si d'autres personnes doivent y jouer.
+> La page n'a pas de mot de passe et contient les fichiers du jeu : ne l'ouvre pas sur Internet. Le `127.0.0.1:` devant
+> le port la réserve à cette machine ; pour les autres appareils, voir « Serveur maison ».
+
+## Serveur maison
+
+`compose.yaml` lance le serveur et le client navigateur sur une machine toujours allumée. Tous les appareils du même
+réseau peuvent alors jouer avec les mêmes comptes et personnages.
+
+1. Donne une adresse IPv4 fixe à la machine (réservation DHCP dans la box).
+2. Copies-y `compose.yaml`, `.env.exemple` renommé en `.env`, le dossier lang et le dossier `client/` d'Emu129-client.
+3. Remplis `.env`, puis lance `docker login ghcr.io` et `docker compose up -d`.
+4. Sur chaque appareil, ouvre `http://<adresse>:8000/` et choisis **Local** (c'est la page qui relaie), ou installe
+   un client construit avec `ADRESSE_SERVEUR` et choisis **Maison**.
+
+| Réglage du serveur | Variable d'environnement |
+|---|---|
+| Adresse donnée aux clients (IPv4) | `EMU_NETWORK_PUBLICADDRESS` |
+| Nom affiché | `EMU_SERVER_NAME` |
+| Premier compte | `EMU_DEFAULTACCOUNT_USERNAME`, `EMU_DEFAULTACCOUNT_PASSWORD` |
+| Message de bienvenue | `EMU_GAME_WELCOMEMESSAGE` |
+
+Depuis l'extérieur, n'ouvre pas ces ports sur la box : le jeu n'est pas chiffré. Passe par un VPN comme Tailscale ou
+WireGuard, et mets dans `ADRESSE_SERVEUR` l'adresse de la machine dans ce VPN.

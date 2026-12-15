@@ -8,6 +8,9 @@ inputs:
   ruffle:
     description: WINDOWS, MAC, LINUX ou WEB
     required: true
+  adresse:
+    description: Adresse du serveur maison, facultative
+    default: ""
 
 runs:
   using: composite
@@ -34,6 +37,13 @@ runs:
     - name: Adapter le client
       shell: bash
       run: bash outils/preparer.sh source dist/client
+
+    - name: Viser le serveur maison
+      if: inputs.adresse != ''
+      shell: bash
+      env:
+        ADRESSE: ${{ inputs.adresse }}
+      run: perl source/outils/serveur-maison.pl dist/client "$ADRESSE"
 
     - name: Télécharger Ruffle
       shell: bash

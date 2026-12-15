@@ -2,3 +2,6 @@
 *.pl text eol=lf
 *.env text eol=lf
 mac/* text eol=lf
+
+.env.exemple text eol=lf
+compose.yaml text eol=lf

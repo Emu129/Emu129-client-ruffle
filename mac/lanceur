@@ -4,9 +4,13 @@ contenu=$(cd "$(dirname "$0")/.." && pwd)
 donnees="$HOME/Library/Application Support/Emu129"
 mkdir -p "$donnees"
 cd "$contenu/Resources/client" || exit 1
+# Adresse du serveur maison, si cette version en vise un.
+serveur=127.0.0.1
+[ ! -f serveur.txt ] || read -r serveur < serveur.txt
 # --spoof-url : ouvert comme simple fichier, le client refuse de démarrer (« paramètres de sécurité du lecteur Flash »).
 exec "$contenu/MacOS/ruffle" \
   --config "$donnees/config" --save-directory "$donnees/sauvegardes" --cache-directory "$donnees/cache" \
-  --socket-allow 127.0.0.1:450 --socket-allow 127.0.0.1:5555 --tcp-connections deny \
+  --socket-allow 127.0.0.1:450 --socket-allow 127.0.0.1:5555 \
+  --socket-allow "$serveur:450" --socket-allow "$serveur:5555" --tcp-connections deny \
   --filesystem-access-mode allow --letterbox on --width 1100 --height 860 \
   --spoof-url http://127.0.0.1/client/loader.swf -PallowResize=true loader.swf
