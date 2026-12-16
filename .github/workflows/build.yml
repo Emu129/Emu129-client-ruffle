@@ -251,6 +251,20 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
+      # Redéploie sur Dokploy une fois l'image latest publiée. L'URL du webhook est un secret :
+      # quiconque la connaît peut lancer un déploiement.
+      - name: Deploy on Dokploy
+        if: github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_URL: ${{ secrets.DOKPLOY_DEPLOY_URL }}
+        run: |
+          if [ -z "$DEPLOY_URL" ]; then
+            echo "::warning::Secret DOKPLOY_DEPLOY_URL missing, no deployment."
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 5 -o /dev/null "$DEPLOY_URL"
+          echo "Deployment requested."
+
   release:
     if: github.ref_type == 'tag'
     needs: [desktop, image]
