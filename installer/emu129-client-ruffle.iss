@@ -48,7 +48,7 @@ Source: "..\dist\client\*"; DestDir: "{app}\client"; Flags: ignoreversion recurs
 Source: "..\dist\ruffle\*"; DestDir: "{app}\ruffle"; Excludes: "setup.msi"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\relay\*"; DestDir: "{app}\relay"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Anciens noms des versions 1.0.x.
+; Restes des versions 1.0.1 et 1.0.2, qui ne marchent plus.
 [InstallDelete]
 Type: files; Name: "{app}\ruffle\ruffle.exe"
 Type: files; Name: "{group}\Dofus Emu129 (Ruffle).lnk"
@@ -59,18 +59,6 @@ Type: files; Name: "{app}\client\serveur.txt"
 [Icons]
 Name: "{group}\Dofus"; Filename: "{#Program}"; IconFilename: "{app}\ruffle\Dofus.exe"; Parameters: "{#Arguments}"; WorkingDir: "{app}\client"
 Name: "{userdesktop}\Dofus"; Filename: "{#Program}"; IconFilename: "{app}\ruffle\Dofus.exe"; Parameters: "{#Arguments}"; WorkingDir: "{app}\client"; Tasks: desktopicon
-
-[Code]
-// Versions 1.0.x : les sauvegardes étaient dans « sauvegardes ».
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  OldSaves, NewSaves: String;
-begin
-  OldSaves := ExpandConstant('{app}\ruffle\sauvegardes');
-  NewSaves := ExpandConstant('{app}\ruffle\saves');
-  if (CurStep = ssInstall) and DirExists(OldSaves) and not DirExists(NewSaves) then
-    RenameFile(OldSaves, NewSaves);
-end;
 
 [Run]
 Filename: "{#Program}"; Parameters: "{#Arguments}"; WorkingDir: "{app}\client"; Description: "{cm:LaunchProgram,Dofus}"; Flags: nowait postinstall skipifsilent unchecked

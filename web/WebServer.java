@@ -282,9 +282,8 @@ public class WebServer {
             throws IOException {
         int port;
         switch (path) {
-            // Les seconds noms sont ceux du relais des clients installés en v1.0.1.
-            case "/ws/login", "/ws/connexion" -> port = LOGIN_PORT;
-            case "/ws/game", "/ws/jeu" -> port = GAME_PORT;
+            case "/ws/login" -> port = LOGIN_PORT;
+            case "/ws/game" -> port = GAME_PORT;
             default -> {
                 text(out, 404, "not found");
                 return;

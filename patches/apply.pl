@@ -35,7 +35,7 @@ my @outputs;
 for my $file (sort keys %patches) {
     my $path = "$client/$file";
     my ($original) = grep { defined && md5_hex($_) eq $md5{$file} }
-        map { -e $_ ? read_file($_) : undef } $path, "$path.orig", "$path.origine";    # .origine : ancien nom
+        map { -e $_ ? read_file($_) : undef } $path, "$path.orig";
     die "$path: neither this file nor its backup is the expected original\n" unless defined $original;
     my $swf = substr($original, 0, 8) . (uncompress(substr($original, 8)) // die "$path: unreadable SWF\n");
     my $size = length $swf;
@@ -49,7 +49,7 @@ for my $file (sort keys %patches) {
 }
 for my $output (@outputs) {
     my ($path, $original, $swf) = @$output;
-    write_file("$path.orig", $original) unless defined $option || -e "$path.orig" || -e "$path.origine";
+    write_file("$path.orig", $original) unless defined $option || -e "$path.orig";
     write_file($path, $swf);
 }
 

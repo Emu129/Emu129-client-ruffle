@@ -47,12 +47,18 @@ jobs:
           [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Invalid version: $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      # Sans elle, la version publiée ne proposerait pas « En ligne ».
+      - name: Require the server address for a release
+        if: github.ref_type == 'tag' && vars.SERVER_ADDRESS == ''
+        run: |
+          echo "::error::Missing repository variable SERVER_ADDRESS (Settings > Secrets and variables > Actions > Variables)."
+          exit 1
+
       - uses: ./.github/actions/prepare
         with:
           deploy-key: ${{ secrets.EMU129_CLIENT_KEY }}
           ruffle: ${{ matrix.ruffle }}
-          # ADRESSE_SERVEUR : ancien nom de la variable, encore accepté.
-          server-address: ${{ vars.SERVER_ADDRESS || vars.ADRESSE_SERVEUR }}
+          server-address: ${{ vars.SERVER_ADDRESS }}
 
       - name: Build the relay
         run: bash relay/build.sh dist/relay

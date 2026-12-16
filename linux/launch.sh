@@ -3,8 +3,6 @@
 here=$(dirname "$(readlink -f "$0")")
 data="${XDG_DATA_HOME:-$HOME/.local/share}/emu129"
 mkdir -p "$data"
-# Versions 1.0.x : les sauvegardes étaient dans « sauvegardes ».
-[ -d "$data/saves" ] || [ ! -d "$data/sauvegardes" ] || mv "$data/sauvegardes" "$data/saves"
 cd "$here/client" || exit 1
 missing=$(ldd "$here/ruffle/dofus" | awk '/not found/ { print $1 }')
 if [ -n "$missing" ]; then

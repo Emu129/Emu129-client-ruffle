@@ -3,8 +3,6 @@
 contents=$(cd "$(dirname "$0")/.." && pwd)
 data="$HOME/Library/Application Support/Emu129"
 mkdir -p "$data"
-# Versions 1.0.x : les sauvegardes étaient dans « sauvegardes ».
-[ -d "$data/saves" ] || [ ! -d "$data/sauvegardes" ] || mv "$data/sauvegardes" "$data/saves"
 cd "$contents/Resources/client" || exit 1
 # Serveur maison, si cette version en vise un : adresse directe, ou https:// à travers le relais.
 server=127.0.0.1
