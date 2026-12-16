@@ -119,6 +119,18 @@
     });
   };
 
+  // Certains navigateurs annoncent des images de 2048 pixels au plus (Zen ou Firefox avec la protection contre le pistage
+  // par empreinte). Ruffle y limite séparément la largeur et la hauteur : sur un grand écran, l'image était étirée et les
+  // clics décalés. La densité de l'écran est donc réduite pour que toute la page tienne dans cette limite.
+  const gl = document.createElement("canvas").getContext("webgl2");
+  const maxSize = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : Infinity;
+  if (gl) gl.getExtension("WEBGL_lose_context")?.loseContext();
+  const nativeRatio = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+  Object.defineProperty(window, "devicePixelRatio", {
+    configurable: true,
+    get: () => Math.min(nativeRatio.get.call(window), maxSize / Math.max(innerWidth, innerHeight)),
+  });
+
   // Ruffle agrandit sa mémoire par blocs de 64 Ko, et chaque agrandissement coûte environ 1 ms : une fenêtre qui en
   // demande beaucoup figeait le jeu. On la réserve donc d'avance, par gros blocs
   // aussitôt rendus à Ruffle. Le système ne fournit réellement cette mémoire que si elle sert.

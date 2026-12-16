@@ -107,13 +107,17 @@ public class Relay {
     }
 
     static void relay(Socket client, String path) {
+        boolean login = path.equals("/ws/login");
         try (client) {
             client.setTcpNoDelay(true);
-            WebSocket remote = HTTP.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .header("Origin", server)
-                    .buildAsync(URI.create(server.replaceFirst("^http", "ws") + path), new ToClient(client, path.equals("/ws/login")))
-                    .join();
+            WebSocket remote;
+            try {
+                remote = connect(client, path, login);
+            } catch (CompletionException e) {
+                // Serveur plus ancien que la v1.0.2 : il ne connaît que les anciens noms.
+                log("No " + path + " on the server, trying the old name");
+                remote = connect(client, login ? "/ws/connexion" : "/ws/jeu", login);
+            }
             try {
                 byte[] buffer = new byte[65_536];
                 int n;
@@ -128,6 +132,14 @@ public class Relay {
         } catch (IOException | CompletionException e) {
             log("Cannot connect to " + server + path, e);
         }
+    }
+
+    static WebSocket connect(Socket client, String path, boolean login) {
+        return HTTP.newWebSocketBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .header("Origin", server)
+                .buildAsync(URI.create(server.replaceFirst("^http", "ws") + path), new ToClient(client, login))
+                .join();
     }
 
     /** Écrit dans la connexion du client ce que le serveur envoie. */
