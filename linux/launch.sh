@@ -28,7 +28,8 @@ server=127.0.0.1
 set --
 case "$server" in
   http*)
-    set -- "$here/relay/bin/java" -m relay/relay.Relay "$server"
+    # Le client se met à jour depuis le site à chaque lancement, si son dossier est modifiable.
+    set -- "$here/relay/bin/java" -m relay/relay.Relay "$server" --update-client
     server=127.0.0.1 ;;
 esac
 # --spoof-url : ouvert comme simple fichier, le client refuse de démarrer (« paramètres de sécurité du lecteur Flash »).

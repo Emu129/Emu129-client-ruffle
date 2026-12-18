@@ -40,7 +40,8 @@ import com.sun.net.httpserver.HttpServer;
  *
  * Le serveur annonce au client l'adresse de son port de jeu : le relais y met la sienne à la place.
  *
- * Lancement : java -m relay/relay.Relay <https://serveur> <commande du client...>
+ * Lancement : java -m relay/relay.Relay <https://serveur> [--update-client] <commande du client...>
+ * Avec --update-client, le dossier courant (le client) est d'abord mis à jour depuis le site : voir ClientUpdater.
  * Le relais s'arrête avec le client. Journal : emu129-relay.log, dans le dossier temporaire.
  */
 public class Relay {
@@ -55,19 +56,27 @@ public class Relay {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !args[0].matches("https?://[A-Za-z0-9.-]+(:[0-9]+)?/?")) {
-            System.err.println("usage: Relay <https://server> <client command...>");
+            System.err.println("usage: Relay <https://server> [--update-client] <client command...>");
             System.exit(2);
         }
         server = args[0].replaceFirst("/$", "");
+        boolean updateClient = args[1].equals("--update-client");
+        List<String> command = Arrays.asList(args).subList(updateClient ? 2 : 1, args.length);
+        if (command.isEmpty()) {
+            System.err.println("usage: Relay <https://server> [--update-client] <client command...>");
+            System.exit(2);
+        }
         Files.deleteIfExists(LOG_FILE);
         try {
             start();
             log("Relay ready for " + server);
+            // Seulement ici : si un port est déjà pris, un client tourne peut-être déjà dans ce dossier.
+            if (updateClient) new ClientUpdater(server, Path.of(""), HTTP).update();
         } catch (IOException e) {
             // Le client s'ouvre quand même : le serveur « Local » n'a pas besoin du relais.
             log("Relay not started, a port is already in use (client already open?)", e);
         }
-        Process client = new ProcessBuilder(Arrays.asList(args).subList(1, args.length)).inheritIO().start();
+        Process client = new ProcessBuilder(command).inheritIO().start();
         System.exit(client.waitFor());
     }
 

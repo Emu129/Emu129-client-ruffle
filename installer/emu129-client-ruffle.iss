@@ -7,7 +7,8 @@
 #endif
 #if Copy(Server, 1, 4) == "http"
   #define Program "{app}\relay\bin\javaw.exe"
-  #define Relay "-m relay/relay.Relay " + Server + " ..\ruffle\Dofus.exe "
+  ; --update-client : le dossier client est mis à jour depuis le site à chaque lancement (relay/ClientUpdater.java).
+  #define Relay "-m relay/relay.Relay " + Server + " --update-client ..\ruffle\Dofus.exe "
   #define Direct "127.0.0.1"
 #else
   #define Program "{app}\ruffle\Dofus.exe"
@@ -55,6 +56,10 @@ Type: files; Name: "{group}\Dofus Emu129 (Ruffle).lnk"
 Type: files; Name: "{userdesktop}\Dofus Emu129 (Ruffle).lnk"
 Type: filesandordirs; Name: "{app}\relais"
 Type: files; Name: "{app}\client\serveur.txt"
+
+; Fichiers ajoutés ou remplacés par la mise à jour au lancement, que la désinstallation ne connaît pas.
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\client"
 
 [Icons]
 Name: "{group}\Dofus"; Filename: "{#Program}"; IconFilename: "{app}\ruffle\Dofus.exe"; Parameters: "{#Arguments}"; WorkingDir: "{app}\client"
