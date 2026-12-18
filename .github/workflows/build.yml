@@ -5,7 +5,13 @@ on:
     branches: [main]
     tags: ["v*"]
     paths-ignore: ["**.md"]
+  # Lancé aussi par la CI d'Emu129-client à chaque push sur son main, avec release=true (voir le README).
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a version, like a push on main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,12 +37,13 @@ jobs:
           REF: ${{ github.ref }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
+          DISPATCH_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         run: |
           release=false
           if [ "$REF_TYPE" = tag ]; then
             version=${REF_NAME#v}
             release=true
-          elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+          elif [ "$REF" = refs/heads/main ] && { [ "$EVENT" = push ] || [ "$DISPATCH_RELEASE" = true ]; }; then
             last=$(gh api "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' \
               | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
             IFS=. read -r major minor patch <<< "${last:-0.0.0}"

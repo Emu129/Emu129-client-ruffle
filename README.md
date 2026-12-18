@@ -36,6 +36,19 @@ La CI lit Emu129-client avec une clé de déploiement en lecture seule. À faire
 3. Ce dépôt, Settings, Secrets and variables, Actions : créer `EMU129_CLIENT_KEY` avec le contenu de `emu129-ci`.
 4. Supprimer les deux fichiers.
 
+## Reconstruire quand Emu129-client change
+
+Le client vient d'Emu129-client : sans reconstruction ici, ses changements (patchs, `menuadmin.xml`…) n'arrivent ni
+dans les versions de bureau ni sur le site. La CI d'Emu129-client lance donc celle-ci, avec publication, à chaque push
+sur son `main`. Elle a besoin d'un jeton, à créer une fois :
+
+1. GitHub, Settings, Developer settings, Personal access tokens, Fine-grained tokens : « Generate new token ».
+   Repository access : seulement `Emu129-client-ruffle`. Permissions : **Actions**, « Read and write ». Rien d'autre.
+2. Emu129-client, Settings, Secrets and variables, Actions : créer `RUFFLE_BUILD_TOKEN` avec ce jeton.
+
+Sans ce secret, la CI d'Emu129-client affiche un avertissement et il faut lancer la construction à la main : Actions,
+Build, « Run workflow » sur `main`, en cochant « Publish a version ».
+
 ## Publier une version
 
 Chaque push sur `main` publie une version : la CI prend le dernier tag `vX.Y.Z`, augmente le dernier chiffre,
