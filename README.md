@@ -10,7 +10,8 @@ et Linux, et une image Docker qui permet de jouer dans un navigateur.
 
 Le client vient du dépôt [Emu129-client](https://github.com/RawZ06/Emu129-client), récupéré par la CI. Ici :
 
-- `patches/` et `tools/` : adaptations du client à Ruffle, appliquées par `tools/prepare.sh`.
+- `patches/` et `tools/` : adaptations du client à Ruffle, appliquées par `tools/prepare.sh` avec celles d'Emu129-client
+  (ses patchs `.pl`, son `apply.pl` et ses classes `patches/sources`, recompilées par FFDec).
 - `installer/`, `mac/` et `linux/` : assemblage des versions de bureau.
 - `relay/` : relais des versions de bureau vers un serveur hébergé derrière HTTPS.
 - `web/` et `compose.yaml` : page, relais et image Docker du client navigateur.

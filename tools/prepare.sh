@@ -19,6 +19,12 @@ patches=$(mktemp -d)
 trap 'rm -rf "$patches"' EXIT
 cp "$source/patches/"*.pl "$patches/"
 cp "$root/patches/"*.pl "$patches/"
+# Classes ActionScript recompilées par FFDec (Emu129-client), après les patchs de bytecode.
+if [ -d "$source/patches/sources" ]; then
+  cp -R "$source/patches/sources" "$patches/"
+  bash "$source/tools/download-ffdec.sh"
+  export FFDEC_JAR=${FFDEC_JAR:-$(cd "$source" && pwd)/dist/ffdec/ffdec-cli.jar}
+fi
 perl "$patches/apply.pl" "$output" --no-backup
 perl "$root/tools/copy-fonts.pl" "$output"
 ${SPLIT_ACCESSORIES:-java "$root/tools/SplitAccessories.java"} "$output"
