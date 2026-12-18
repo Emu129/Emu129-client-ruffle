@@ -25,6 +25,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPOutputStream;
@@ -35,6 +36,7 @@ import java.util.zip.GZIPOutputStream;
  *  - GET /...                 fichiers : index.html, ruffle/, client/
  *  - GET /v/<version>/...   mêmes fichiers, que le navigateur garde sans les redemander
  *  - GET /settings.js         réglages dont la page a besoin
+ *  - GET /client-manifest.txt liste des fichiers de client/ avec leur empreinte, pour la mise à jour des versions de bureau
  *  - GET /dofus/...           relayé vers le port HTTP du serveur, pour le lang
  *  - WebSocket /ws/login      relayé en TCP vers le port de connexion
  *  - WebSocket /ws/game       relayé en TCP vers le port de jeu
@@ -59,6 +61,8 @@ public class WebServer {
     /** Change quand les fichiers changent : date la plus récente des fichiers que chaque construction réécrit. */
     static String version;
     static final Map<Path, byte[]> COMPRESSED = new ConcurrentHashMap<>();
+    /** Calculée à la première demande : les fichiers ne changent pas tant que le serveur tourne. */
+    static volatile byte[][] manifest;    // texte, puis le même compressé
 
     public static void main(String[] args) throws IOException {
         root = Path.of(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
@@ -140,6 +144,8 @@ public class WebServer {
                     return;
                 }
                 if (path.equals("/settings.js")) settings(out);
+                else if (path.equals("/client-manifest.txt")) manifest(out, withBody,
+                        headers.getOrDefault("accept-encoding", "").contains("gzip"));
                 else if (path.startsWith("/dofus/") && !path.contains("..")) proxyHttp(out, p[1], withBody);
                 else serveFile(out, path, withBody, headers.get("if-modified-since"),
                         headers.getOrDefault("accept-encoding", "").contains("gzip"));
@@ -201,6 +207,62 @@ public class WebServer {
         header(out, 200, "text/javascript; charset=utf-8", b.length);
         out.write(b);
         out.flush();
+    }
+
+    /**
+     * Une ligne par fichier de client/ : empreinte SHA-256, taille, puis chemin relatif avec des « / ».
+     * Le chemin vient en dernier, car il peut contenir des espaces.
+     */
+    static void manifest(OutputStream out, boolean withBody, boolean gzip) throws IOException {
+        byte[][] m = manifest;
+        if (m == null) {
+            synchronized (WebServer.class) {
+                if (manifest == null) {
+                    byte[] plain = buildManifest();
+                    manifest = new byte[][] {plain, gzip(plain)};
+                }
+                m = manifest;
+            }
+        }
+        byte[] body = gzip ? m[1] : m[0];
+        header(out, 200, "text/plain; charset=utf-8", body.length, "no-cache",
+                gzip ? new String[] {"Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n"} : new String[0]);
+        if (withBody) out.write(body);
+        out.flush();
+    }
+
+    static byte[] buildManifest() throws IOException {
+        Path client = root.resolve("client");
+        StringBuilder b = new StringBuilder();
+        try (var files = Files.walk(client)) {
+            for (Path f : files.filter(Files::isRegularFile).sorted().toList()) {
+                String name = client.relativize(f).toString().replace('\\', '/');
+                b.append(sha256(f)).append(' ').append(Files.size(f)).append(' ').append(name).append('\n');
+            }
+        }
+        return b.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    static String sha256(Path f) throws IOException {
+        try (InputStream in = Files.newInputStream(f)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[65_536];
+            int n;
+            while ((n = in.read(buffer)) > 0) digest.update(buffer, 0, n);
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (GeneralSecurityException e) {
+            throw new IOException(e);
+        }
+    }
+
+    static byte[] gzip(byte[] data) {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        try (OutputStream gz = new GZIPOutputStream(b)) {
+            gz.write(data);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return b.toByteArray();
     }
 
     static void serveFile(OutputStream out, String path, boolean withBody, String since, boolean gzip) throws IOException {

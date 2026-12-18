@@ -3,15 +3,31 @@
 contents=$(cd "$(dirname "$0")/.." && pwd)
 data="$HOME/Library/Application Support/Emu129"
 mkdir -p "$data"
-cd "$contents/Resources/client" || exit 1
+bundle="$contents/Resources/client"
 # Serveur maison, si cette version en vise un : adresse directe, ou https:// à travers le relais.
 server=127.0.0.1
-[ ! -f server.txt ] || read -r server < server.txt
+[ ! -f "$bundle/server.txt" ] || read -r server < "$bundle/server.txt"
 relay=()
 case "$server" in
   http*)
-    relay=("$contents/Resources/relay/$(uname -m)/bin/java" -m relay/relay.Relay "$server")
+    # L'application est signée, elle ne doit pas changer : le client mis à jour depuis le site vit dans une copie,
+    # refaite quand l'application elle-même change de version.
+    version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$contents/Info.plist")
+    client="$data/client"
+    if [ "$(cat "$client/.app-version" 2>/dev/null)" != "$version" ]; then
+      rm -rf "$client" "$client.new"
+      cp -R "$bundle" "$client.new" && echo "$version" > "$client.new/.app-version" && mv "$client.new" "$client"
+    fi
+    if [ -f "$client/loader.swf" ]; then
+      cd "$client" || exit 1
+      relay=("$contents/Resources/relay/$(uname -m)/bin/java" -Dapple.awt.UIElement=true -m relay/relay.Relay "$server" --update-client)
+    else
+      cd "$bundle" || exit 1
+      relay=("$contents/Resources/relay/$(uname -m)/bin/java" -m relay/relay.Relay "$server")
+    fi
     server=127.0.0.1 ;;
+  *)
+    cd "$bundle" || exit 1 ;;
 esac
 # --spoof-url : ouvert comme simple fichier, le client refuse de démarrer (« paramètres de sécurité du lecteur Flash »).
 exec ${relay[@]+"${relay[@]}"} "$contents/MacOS/Dofus" \

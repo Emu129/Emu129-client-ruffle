@@ -57,6 +57,19 @@ cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un p
 qui utilise le même chemin que la version navigateur : seul le port 443 sert, et tout est chiffré. Il suffit de choisir
 **Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relay.log` dans le dossier temporaire de l'ordinateur.
 
+### Mise à jour automatique
+
+Avec une adresse en `https://`, le client de bureau se met à jour tout seul à chaque lancement, sans réinstaller : il
+récupère les fichiers du jeu de la version navigateur (`/client-manifest.txt` sur le site), donc la dernière version de
+`main` déployée sur Dokploy. Seuls les fichiers modifiés sont téléchargés et vérifiés, puis mis en place ensemble ; une
+petite fenêtre montre la progression. Sans réseau, ou si la mise à jour échoue, le jeu se lance tel quel.
+
+- `config.xml` et `server.txt` restent ceux de la version installée : ils décrivent ses serveurs.
+- Ruffle et le relais ne sont pas concernés : pour eux, il faut toujours installer une nouvelle version.
+- Sur Mac, l'application n'est pas modifiée : le client mis à jour vit dans `~/Library/Application Support/Emu129/client`,
+  recopié depuis l'application quand elle change de version.
+- Sous Linux, le dossier extrait doit être modifiable par le joueur, sinon le jeu se lance sans mise à jour.
+
 ## Installer
 
 Démarre d'abord le serveur Emu129, puis choisis **Perso** et **Local**. Ce choix vise `127.0.0.1` :
