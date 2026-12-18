@@ -38,13 +38,16 @@ La CI lit Emu129-client avec une clé de déploiement en lecture seule. À faire
 
 ## Publier une version
 
-```
-git tag v1.0.0
-git push origin v1.0.0
-```
+Chaque push sur `main` publie une version : la CI prend le dernier tag `vX.Y.Z`, augmente le dernier chiffre,
+crée le tag sur le commit et met l'installateur `.exe`, le `.dmg` et l'archive Linux dans Releases. L'image arrive sur
+ghcr.io avec ce tag et `latest`.
 
-L'installateur `.exe`, le `.dmg` et l'archive Linux arrivent dans Releases, et l'image sur ghcr.io avec le même tag.
-Chaque push sur `main` les construit aussi : fichiers dans les artefacts de la CI, gardés un jour, et image `latest`.
+Pour changer de numéro majeur ou mineur, pousser le tag à la main : les versions suivantes partent de lui.
+
+```
+git tag v1.1.0
+git push origin v1.1.0
+```
 
 ## Viser un serveur maison
 
