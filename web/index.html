@@ -200,15 +200,32 @@
 </script>
 <script src="ruffle/ruffle.js"></script>
 <script>
+  // Joueur connecté sur le site (même domaine, cookie de session) : le serveur donne un jeton à usage unique, que le
+  // client envoie à la place du mot de passe. Le loader vise alors directement « Perso », « En ligne » et l'écran de
+  // connexion se valide tout seul. Sans session, sans site devant la page ou en cas d'erreur : login classique.
+  async function loginParameters() {
+    try {
+      const response = await fetch("/api/session/play-token", {
+        method: "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) return {};
+      const { username, token } = await response.json();
+      if (!username || !token) return {};
+      return { htmlLogin: username, htmlPassword: token, htmlConfiguration: "Perso", htmlServer: "En ligne" };
+    } catch (e) {
+      return {};
+    }
+  }
+
   window.addEventListener("load", async () => {
-    await window.storageReady;
+    const [, login] = await Promise.all([window.storageReady, loginParameters()]);
     const player = window.RufflePlayer.newest().createPlayer();
     document.getElementById("game").appendChild(player);
     window.player = player;
     player.ruffle().load({
       url: "client/loader.swf",
       base: "client/",
-      parameters: "allowResize=true",
+      parameters: { allowResize: "true", ...login },
     });
   });
 </script>

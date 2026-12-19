@@ -126,6 +126,12 @@ Puis ouvre http://localhost:8000/ et choisis **Perso**, **En ligne** : c'est le 
 > La page n'a pas de mot de passe et contient les fichiers du jeu : ne l'ouvre pas sur Internet. Le `127.0.0.1:` devant
 > le port la réserve à cette machine ; pour les autres appareils, voir « Serveur maison ».
 
+Derrière le site (Emu129-site, page `/play`), un joueur déjà connecté sur le site entre en jeu sans ressaisir ses
+identifiants : la page demande au serveur un jeton à usage unique (`POST /api/session/play-token`, avec le cookie de
+session du site), valable cinq minutes, et le passe au client avec le nom du compte. Le client vise directement **Perso**,
+**En ligne** et envoie ce jeton à la place du mot de passe. Sans session sur le site, ou servie seule comme ici, la page
+garde l'écran de connexion habituel. Le mot de passe ne passe jamais par la page.
+
 La page limite le jeu à 60 images par seconde et réserve d'avance 512 Mo de mémoire pour Ruffle (`web/index.html`). Les
 fichiers du client portent un numéro de version dans leur adresse : le navigateur les garde, et les redemande seulement
 après une mise à jour. Si tu changes des fichiers à la main, redémarre `WebServer`, qui calcule ce numéro au démarrage.
