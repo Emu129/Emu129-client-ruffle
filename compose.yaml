@@ -2,7 +2,7 @@
 # Copier .env.example en .env, le remplir, puis : docker compose up -d
 services:
   server:
-    image: ghcr.io/rawz06/emu129:latest
+    image: ghcr.io/emu129/emu129:latest
     restart: unless-stopped
     environment:
       # Adresse que le serveur donne aux clients pour rejoindre le jeu.
@@ -19,7 +19,7 @@ services:
       - emu129-data:/emu129
       - "${MAPS_DIRECTORY:?maps directory, client/data/maps of the Emu129-client repository}:/dofus/client/data/maps:ro"
   client:
-    image: ghcr.io/rawz06/emu129-client-ruffle:latest
+    image: ghcr.io/emu129/emu129-client-ruffle:latest
     restart: unless-stopped
     depends_on: [server]
     environment:

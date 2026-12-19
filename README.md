@@ -8,7 +8,7 @@ et Linux, et une image Docker qui permet de jouer dans un navigateur.
 
 ## Contenu
 
-Le client vient du dépôt [Emu129-client](https://github.com/RawZ06/Emu129-client), récupéré par la CI. Ici :
+Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-client), récupéré par la CI. Ici :
 
 - `patches/` et `tools/` : adaptations du client à Ruffle, appliquées par `tools/prepare.sh` avec celles d'Emu129-client
   (ses patchs `.pl`, son `apply.pl` et ses classes `patches/sources`, recompilées par FFDec).
@@ -43,7 +43,8 @@ dans les versions de bureau ni sur le site. La CI d'Emu129-client lance donc cel
 sur son `main`. Elle a besoin d'un jeton, à créer une fois :
 
 1. GitHub, Settings, Developer settings, Personal access tokens, Fine-grained tokens : « Generate new token ».
-   Repository access : seulement `Emu129-client-ruffle`. Permissions : **Actions**, « Read and write ». Rien d'autre.
+   Resource owner : l'organisation `Emu129`. Repository access : seulement `Emu129-client-ruffle`.
+   Permissions : **Actions**, « Read and write ». Rien d'autre.
 2. Emu129-client, Settings, Secrets and variables, Actions : créer `RUFFLE_BUILD_TOKEN` avec ce jeton.
 
 Sans ce secret, la CI d'Emu129-client affiche un avertissement et il faut lancer la construction à la main : Actions,
@@ -108,7 +109,7 @@ L'image sert le client et relaie ses connexions vers le serveur. Elle est privé
 Serveur déjà lancé sur la même machine :
 
 ```
-docker run -d --name emu129-client -p 127.0.0.1:8000:8000 --add-host host.docker.internal:host-gateway ghcr.io/rawz06/emu129-client-ruffle:latest
+docker run -d --name emu129-client -p 127.0.0.1:8000:8000 --add-host host.docker.internal:host-gateway ghcr.io/emu129/emu129-client-ruffle:latest
 ```
 
 Puis ouvre http://localhost:8000/ et choisis **Perso**, **En ligne** : c'est le serveur relié à la page.

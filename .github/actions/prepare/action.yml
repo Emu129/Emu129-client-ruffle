@@ -24,7 +24,7 @@ runs:
 
     - uses: actions/checkout@v7
       with:
-        repository: RawZ06/Emu129-client
+        repository: Emu129/Emu129-client
         ssh-key: ${{ inputs.deploy-key }}
         persist-credentials: false
         path: source
