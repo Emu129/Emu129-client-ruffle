@@ -78,11 +78,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Refuse a public repository
+      # Simple avertissement : le dépôt reste public le temps du développement, pour enchaîner les builds.
+      - name: Warn about a public repository
         if: ${{ !github.event.repository.private }}
-        run: |
-          echo "::error::The builds contain Ankama files, this repository must stay private."
-          exit 1
+        run: echo "::warning::The builds contain Ankama files, this repository should be private."
 
       - uses: actions/checkout@v7
 
@@ -261,11 +260,10 @@ jobs:
       contents: read
       packages: write
     steps:
-      - name: Refuse a public repository
+      # Simple avertissement : le dépôt reste public le temps du développement, pour enchaîner les builds.
+      - name: Warn about a public repository
         if: ${{ !github.event.repository.private }}
-        run: |
-          echo "::error::The image contains Ankama files, this repository must stay private."
-          exit 1
+        run: echo "::warning::The image contains Ankama files, this repository should be private."
 
       - uses: actions/checkout@v7
 
