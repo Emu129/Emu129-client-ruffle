@@ -24,7 +24,9 @@ public class SplitAccessories {
     public static void main(String[] a) throws IOException {
         Path sprites = Path.of(a[0], "clips", "sprites");
         int accessoryCount = 0;
-        for (int i = 1; i <= 4; i++) accessoryCount += split(sprites.resolve("accessories"), "a" + i + ".swf");
+        // a1.swf à a4.swf d'origine, puis celles ajoutées par Emu129-client (apparats Retro) : toutes celles présentes.
+        Path accessories = sprites.resolve("accessories");
+        for (int i = 1; Files.exists(accessories.resolve("a" + i + ".swf")); i++) accessoryCount += split(accessories, "a" + i + ".swf");
         int characterCount = 0;
         List<Path> swfs;
         try (Stream<Path> s = Files.walk(sprites)) {
@@ -43,7 +45,7 @@ public class SplitAccessories {
             switch (t.code) {
                 case 2, 20, 22, 32, 34, 36, 39, 46, 83, 84 -> definitions.put(u16(t.body, 0), t);
                 case 56 -> readNames(t.body, 0, exports);
-                case 0, 1, 9, 69 -> { }
+                case 0, 1, 9, 69, 77 -> { }    // 77 : métadonnées, ajoutées par les outils qui réécrivent le SWF
                 default -> throw new IllegalStateException(name + ": unexpected tag " + t.code);
             }
         }
@@ -51,6 +53,11 @@ public class SplitAccessories {
         for (var e : exports.entrySet()) {
             if (!e.getKey().matches("\\d+_\\d+")) continue;
             Tag symbol = definitions.get(e.getValue());
+            // Export sans définition (19_38 de a4.swf de Retro) : rien à afficher, Flash non plus ne le trouve pas.
+            if (symbol == null) {
+                System.out.println(name + ": " + e.getKey() + " exported without definition, skipped");
+                continue;
+            }
             if (symbol.code != 39) throw new IllegalStateException(e.getKey() + " is not a clip");
             // Les images du clip deviennent celles du fichier : même hiérarchie qu'avec attachMovie.
             byte[] content = Arrays.copyOfRange(symbol.body, 4, symbol.body.length);
