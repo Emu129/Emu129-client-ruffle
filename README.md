@@ -26,6 +26,7 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 | `tools/copy-fonts.pl` | Polices d'origine (Verdana) au lieu d'Arial. |
 | `tools/WidenImports.java` | Cartes et objets visibles. |
 | `tools/brand.pl` | Nom et icône de Dofus à la place de ceux de Ruffle, dans les versions de bureau. |
+| `web/index.html` (touches Maj et Ctrl) | Navigateur : Maj ou Ctrl ne reste plus enfoncé quand la page perd la main pendant que la touche est tenue. Avant, chaque clic devenait Maj + clic (objet inséré dans le tchat) ou Ctrl + clic. À chaque clic, la page envoie à Ruffle le relâchement des touches que le navigateur ne voit pas tenues. |
 
 ## Accès de la CI à Emu129-client
 
