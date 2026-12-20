@@ -180,7 +180,7 @@
   // pas enfoncé si la fenêtre perd la main pendant que Cmd est tenu (Cmd + Tab).
   if (/Mac|iPhone|iPad/.test(navigator.platform)) {
     const sendControl = (type) => window.dispatchEvent(new KeyboardEvent(type, {
-      key: "Control", code: "ControlLeft", keyCode: 17, which: 17, ctrlKey: type === "keydown", bubbles: true,
+      key: "Control", code: "ControlLeft", location: 1, ctrlKey: type === "keydown", bubbles: true,
     }));
     let controlSent = false;
     window.addEventListener("pointerdown", (event) => {
@@ -194,9 +194,32 @@
       // Le jeu lit Ctrl au relâchement du clic : on attend que Ruffle l'ait traité.
       setTimeout(() => { controlSent = false; sendControl("keyup"); }, 50);
     };
-    window.addEventListener("pointerup", release);
-    window.addEventListener("pointercancel", release);
+    // En capture : Ruffle peut arrêter la propagation du relâchement, et Ctrl resterait alors enfoncé.
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
   }
+</script>
+<script>
+  // Maj ou Ctrl qui reste enfoncé (EMU129-38) : si la page perd la main pendant que la touche est tenue (clic dans un
+  // autre champ, changement de fenêtre…), Ruffle ne voit jamais son relâchement, et chaque clic devient Maj + clic
+  // (objet inséré dans le tchat) ou Ctrl + clic. Le navigateur donne l'état réel des touches à chaque clic : quand
+  // elles ne sont pas tenues, on envoie leur relâchement à Ruffle, avant (s'il a déjà la main) et juste après sa mise
+  // au point sur le jeu. Ruffle suit chaque touche avec sa position (gauche ou droite) : un relâchement sans position
+  // ne libère pas la touche, et dérègle même son appui suivant.
+  const releaseKey = (key) => {
+    for (const [side, location] of [["Left", 1], ["Right", 2]]) {
+      window.dispatchEvent(new KeyboardEvent("keyup", { key, code: key + side, location, bubbles: true }));
+    }
+  };
+  const releaseModifiers = (shift, control) => {
+    if (!shift) releaseKey("Shift");
+    if (!control) releaseKey("Control");
+  };
+  window.addEventListener("pointerdown", (event) => {
+    const shift = event.shiftKey, control = event.ctrlKey || event.metaKey;
+    releaseModifiers(shift, control);
+    setTimeout(() => releaseModifiers(shift, control), 0);
+  }, true);
 </script>
 <script src="ruffle/ruffle.js"></script>
 <script>
