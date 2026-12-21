@@ -73,12 +73,14 @@ public class Relay {
             log("Relay ready for " + server);
             // Seulement ici : si un port est déjà pris, un client tourne peut-être déjà dans ce dossier.
             if (updateClient) new ClientUpdater(server, Path.of(""), HTTP).update();
-            // Connexion par Authelia si le serveur la propose et que le joueur la choisit (EMU129-90)
-            command = DesktopLogin.withParameters(command, DesktopLogin.parameters(server));
         } catch (IOException e) {
-            // Le client s'ouvre quand même : le serveur « Local » n'a pas besoin du relais.
+            // Le client s'ouvre quand même : le serveur « Local » n'a pas besoin du relais, et « En ligne » passe par
+            // le relais du client déjà ouvert.
             log("Relay not started, a port is already in use (client already open?)", e);
         }
+        // Connexion par Authelia si le serveur la propose et que le joueur la choisit (EMU129-90). Elle ne dépend pas
+        // des ports du relais : elle marche aussi quand un autre client tient déjà le relais.
+        command = DesktopLogin.withParameters(command, DesktopLogin.parameters(server));
         Process client = new ProcessBuilder(withFrameRate(command)).inheritIO().start();
         System.exit(client.waitFor());
     }
