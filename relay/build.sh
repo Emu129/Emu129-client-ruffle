@@ -8,7 +8,7 @@ output=$1 target=${2:-$JAVA_HOME}
 here=$(cd "$(dirname "$0")" && pwd)
 classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
-"$JAVA_HOME/bin/javac" --release 21 -encoding UTF-8 -d "$classes" "$here/module-info.java" "$here/Relay.java" "$here/ClientUpdater.java"
+"$JAVA_HOME/bin/javac" --release 21 -encoding UTF-8 -d "$classes" "$here/module-info.java" "$here/Relay.java" "$here/ClientUpdater.java" "$here/DesktopLogin.java"
 separator=:
 if [ "${RUNNER_OS:-}" = Windows ]; then
   separator=';'
