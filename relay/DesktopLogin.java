@@ -88,7 +88,11 @@ final class DesktopLogin {
             HttpResponse<String> response = Relay.HTTP.send(HttpRequest.newBuilder(URI.create(server + "/api/oidc"))
                     .timeout(Duration.ofSeconds(5)).header("Accept", "application/json").GET().build(),
                     HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200 || !response.body().matches("(?s).*\"enabled\"\\s*:\\s*true.*")) return null;
+            if (response.statusCode() != 200 || !response.body().matches("(?s).*\"enabled\"\\s*:\\s*true.*")) {
+                Relay.log("No Authelia login: " + server + "/api/oidc answered " + response.statusCode() + " "
+                        + response.body().substring(0, Math.min(120, response.body().length())));
+                return null;
+            }
             java.util.regex.Matcher label = java.util.regex.Pattern.compile("\"label\"\\s*:\\s*\"([^\"\\\\]{1,60})\"")
                     .matcher(response.body());
             return label.find() ? label.group(1) : "Se connecter avec Authelia";
