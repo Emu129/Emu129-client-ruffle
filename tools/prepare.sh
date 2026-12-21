@@ -25,6 +25,10 @@ if [ -d "$source/patches/sources" ]; then
   bash "$source/tools/download-ffdec.sh"
   export FFDEC_JAR=${FFDEC_JAR:-$(cd "$source" && pwd)/dist/ffdec/ffdec-cli.jar}
 fi
+# Symboles graphiques ajoutés aux SWF (Emu129-client, paquets faits par tools/transplant-retro-ui.py).
+if [ -d "$source/patches/symbols" ]; then
+  cp -R "$source/patches/symbols" "$patches/"
+fi
 perl "$patches/apply.pl" "$output" --no-backup
 perl "$root/tools/copy-fonts.pl" "$output"
 ${SPLIT_ACCESSORIES:-java "$root/tools/SplitAccessories.java"} "$output"
