@@ -50,10 +50,17 @@ final class DesktopLogin {
     /** Les paramètres à ajouter au client, ou aucun. Ne lève jamais : le jeu doit s'ouvrir quoi qu'il arrive. */
     static List<String> parameters(String server) {
         try {
-            if (GraphicsEnvironment.isHeadless() || !Desktop.isDesktopSupported()
-                    || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) return List.of();
+            if (GraphicsEnvironment.isHeadless()) {
+                Relay.log("No Authelia login: no graphical session");
+                return List.of();
+            }
             String label = autheliaLabel(server);
-            if (label == null || !askForAuthelia(label)) return List.of();
+            if (label == null) return List.of();
+            Relay.log("Server offers Authelia login, asking the player");
+            if (!askForAuthelia(label)) {
+                Relay.log("Player chose the game password");
+                return List.of();
+            }
             Credentials credentials = loginInBrowser(server);
             return credentials == null ? List.of() : flashVars(credentials);
         } catch (Exception | Error e) {
@@ -113,7 +120,7 @@ final class DesktopLogin {
         Waiting waiting = null;
         try {
             int port = callback.getAddress().getPort();
-            Desktop.getDesktop().browse(URI.create(server + "/desktop-login/?port=" + port + "&state=" + state));
+            browse(URI.create(server + "/desktop-login/?port=" + port + "&state=" + state));
             waiting = Waiting.open(received);
             Credentials credentials = received.get(WAIT.toSeconds(), TimeUnit.SECONDS);
             Relay.log("Authelia login received for " + credentials.username());
@@ -126,6 +133,25 @@ final class DesktopLogin {
             // laisse le temps à la page de réponse de partir
             callback.stop(1);
         }
+    }
+
+    /**
+     * Ouvre l'adresse dans le navigateur par défaut. java.awt.Desktop ne sait pas toujours le faire (sous Linux, il
+     * dépend de GTK) : on passe alors par la commande du système.
+     */
+    static void browse(URI uri) throws IOException {
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            try {
+                Desktop.getDesktop().browse(uri);
+                return;
+            } catch (IOException | UnsupportedOperationException e) {
+                Relay.log("java.awt.Desktop cannot open the browser, trying the system command: " + e);
+            }
+        }
+        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        List<String> command = os.contains("win") ? List.of("rundll32", "url.dll,FileProtocolHandler", uri.toString())
+                : os.contains("mac") ? List.of("open", uri.toString()) : List.of("xdg-open", uri.toString());
+        new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     }
 
     static void receive(HttpExchange exchange, String state, CompletableFuture<Credentials> received) throws IOException {
