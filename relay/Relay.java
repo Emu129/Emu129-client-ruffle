@@ -62,7 +62,7 @@ public class Relay {
         }
         server = args[0].replaceFirst("/$", "");
         boolean updateClient = args[1].equals("--update-client");
-        List<String> command = Arrays.asList(args).subList(updateClient ? 2 : 1, args.length);
+        List<String> command = List.copyOf(Arrays.asList(args).subList(updateClient ? 2 : 1, args.length));
         if (command.isEmpty()) {
             System.err.println("usage: Relay <https://server> [--update-client] <client command...>");
             System.exit(2);
@@ -73,6 +73,8 @@ public class Relay {
             log("Relay ready for " + server);
             // Seulement ici : si un port est déjà pris, un client tourne peut-être déjà dans ce dossier.
             if (updateClient) new ClientUpdater(server, Path.of(""), HTTP).update();
+            // Connexion par Authelia si le serveur la propose et que le joueur la choisit (EMU129-90)
+            command = DesktopLogin.withParameters(command, DesktopLogin.parameters(server));
         } catch (IOException e) {
             // Le client s'ouvre quand même : le serveur « Local » n'a pas besoin du relais.
             log("Relay not started, a port is already in use (client already open?)", e);

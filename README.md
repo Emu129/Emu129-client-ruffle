@@ -76,6 +76,15 @@ cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un p
 qui utilise le même chemin que la version navigateur : seul le port 443 sert, et tout est chiffré. Il suffit de choisir
 **Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relay.log` dans le dossier temporaire de l'ordinateur.
 
+### Connexion par Authelia
+
+Si le serveur propose la connexion par Authelia (réglage `emu.web.oidc` d'Emu129), une petite fenêtre demande au
+lancement : « Se connecter avec Authelia » ou « Mot de passe du jeu ». Avec Authelia, le navigateur s'ouvre sur la page
+`/desktop-login/` du site ; une fois connecté, le site renvoie au relais (sur `127.0.0.1`, port pris au hasard, `state`
+aléatoire) le nom du compte et un jeton à usage unique, et le client se lance directement sur la liste des personnages,
+comme la page `/play`. Annuler, attendre plus de cinq minutes ou choisir le mot de passe ouvre l'écran de connexion
+habituel. Le jeton ne sert qu'une fois : après une déconnexion, relancer le client. Code : `relay/DesktopLogin.java`.
+
 ### Mise à jour automatique
 
 Avec une adresse en `https://`, le client de bureau se met à jour tout seul à chaque lancement, sans réinstaller : il
