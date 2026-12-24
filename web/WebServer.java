@@ -1,4 +1,5 @@
 import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -22,10 +23,12 @@ import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPOutputStream;
@@ -37,6 +40,8 @@ import java.util.zip.GZIPOutputStream;
  *  - GET /v/<version>/...   mêmes fichiers, que le navigateur garde sans les redemander
  *  - GET /settings.js         réglages dont la page a besoin
  *  - GET /client-manifest.txt liste des fichiers de client/ avec leur empreinte, pour la mise à jour des versions de bureau
+ *  - GET /game/...            ce que l'Uplauncher installe : liste signée, composants (voir tools/game-manifest.mjs)
+ *  - GET /game/client.tar     tous les fichiers de game/files.txt, assemblés à la volée depuis client/
  *  - GET /dofus/...           relayé vers le port HTTP du serveur, pour le lang
  *  - WebSocket /ws/login      relayé en TCP vers le port de connexion
  *  - WebSocket /ws/game       relayé en TCP vers le port de jeu
@@ -56,6 +61,7 @@ public class WebServer {
     static final int MAX_FRAME = 1 << 20;
     static final int MAX_LINE = 16_384;
     static final int TIMEOUT_MS = 10_000;
+    static final int TAR_BLOCK = 512;
 
     static Path root;
     /** Change quand les fichiers changent : date la plus récente des fichiers que chaque construction réécrit. */
@@ -146,6 +152,7 @@ public class WebServer {
                 if (path.equals("/settings.js")) settings(out);
                 else if (path.equals("/client-manifest.txt")) manifest(out, withBody,
                         headers.getOrDefault("accept-encoding", "").contains("gzip"));
+                else if (path.equals("/game/client.tar")) clientArchive(out, withBody);
                 else if (path.startsWith("/dofus/") && !path.contains("..")) proxyHttp(out, p[1], withBody);
                 else serveFile(out, path, withBody, headers.get("if-modified-since"),
                         headers.getOrDefault("accept-encoding", "").contains("gzip"));
@@ -241,6 +248,63 @@ public class WebServer {
             }
         }
         return b.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Archive .tar du client, pour une première installation : 27 000 fichiers en un seul téléchargement. Les fichiers
+     * sont déjà compressés (5 % à gagner), l'assembler ici évite de les stocker deux fois dans l'image.
+     */
+    static void clientArchive(OutputStream socket, boolean withBody) throws IOException {
+        Path list = root.resolve("game/files.txt");
+        if (!Files.isRegularFile(list)) {
+            text(socket, 404, "not found");
+            return;
+        }
+        record Entry(String name, long size) {
+        }
+        List<Entry> entries = new ArrayList<>();
+        long total = 2 * TAR_BLOCK;    // deux blocs vides terminent l'archive
+        for (String line : Files.readAllLines(list)) {
+            String[] p = line.split(" ", 3);
+            Entry e = new Entry(p[2], Long.parseLong(p[1]));
+            entries.add(e);
+            total += TAR_BLOCK + e.size() + tarPadding(e.size());
+        }
+        // X-Accel-Buffering : nginx transmet au fur et à mesure, sans copier l'archive sur son disque.
+        header(socket, 200, "application/x-tar", total, "no-cache", new String[] {"X-Accel-Buffering: no\r\n"});
+        if (withBody) {
+            OutputStream out = new BufferedOutputStream(socket, 65_536);
+            for (Entry e : entries) {
+                out.write(tarHeader(e.name(), e.size()));
+                Files.copy(root.resolve("client").resolve(e.name()), out);
+                out.write(new byte[tarPadding(e.size())]);
+            }
+            out.write(new byte[2 * TAR_BLOCK]);
+            out.flush();
+        }
+        socket.flush();
+    }
+
+    static int tarPadding(long size) {
+        return (int) ((TAR_BLOCK - size % TAR_BLOCK) % TAR_BLOCK);
+    }
+
+    /** En-tête ustar d'un fichier ordinaire. */
+    static byte[] tarHeader(String name, long size) throws IOException {
+        byte[] path = name.getBytes(StandardCharsets.UTF_8);
+        if (path.length > 100) throw new IOException("path too long for the archive: " + name);
+        byte[] h = new byte[TAR_BLOCK];
+        System.arraycopy(path, 0, h, 0, path.length);
+        // droits, propriétaire, groupe, taille, date, somme de contrôle (des espaces pendant son calcul), type fichier
+        byte[] fields = String.format("0000644\0%07o\0%07o\0%011o\0%011o\0        0", 0, 0, size, 0)
+                .getBytes(StandardCharsets.ISO_8859_1);
+        System.arraycopy(fields, 0, h, 100, fields.length);
+        byte[] magic = "ustar\00000".getBytes(StandardCharsets.ISO_8859_1);
+        System.arraycopy(magic, 0, h, 257, magic.length);
+        int sum = 0;
+        for (byte b : h) sum += b & 0xff;
+        System.arraycopy(String.format("%06o\0 ", sum).getBytes(StandardCharsets.ISO_8859_1), 0, h, 148, 8);
+        return h;
     }
 
     static String sha256(Path f) throws IOException {

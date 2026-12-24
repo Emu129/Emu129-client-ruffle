@@ -16,6 +16,8 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 - `relay/` : relais des versions de bureau vers un serveur hébergé derrière HTTPS.
 - `web/` et `compose.yaml` : page, relais et image Docker du client navigateur.
 - `ruffle.env` : version de Ruffle embarquée.
+- `components.env`, `uplauncher.pub` et `tools/game-*`, `tools/build-components.sh`, `tools/check-game-files.mjs` : fichiers
+  du jeu pour l'Uplauncher.
 
 | Adaptation | Effet sous Ruffle |
 |---|---|
@@ -97,6 +99,29 @@ petite fenêtre montre la progression. Sans réseau, ou si la mise à jour écho
 - Sur Mac, l'application n'est pas modifiée : le client mis à jour vit dans `~/Library/Application Support/Emu129/client`,
   recopié depuis l'application quand elle change de version.
 - Sous Linux, le dossier extrait doit être modifiable par le joueur, sinon le jeu se lance sans mise à jour.
+
+## Fichiers pour l'Uplauncher
+
+L'[Uplauncher](https://github.com/Emu129/Emu129-Uplauncher) installe le jeu depuis le site, jamais depuis Releases.
+L'image les sert sous `/game/`, et chaque publication les renouvelle :
+
+| Adresse | Contenu |
+|---|---|
+| `manifest.json` | Version, adresse du serveur, taille et empreinte SHA-256 de tout ce qui suit |
+| `manifest.json.sig` | Signature de `manifest.json`, faite avec la clé de l'Uplauncher |
+| `files.txt` | Fichiers du client : empreinte, taille, chemin. Chacun se télécharge sous `/client/` |
+| `client.tar` | Tous ces fichiers en un seul téléchargement, pour la première installation |
+| `config.xml` | Celui du client de bureau. Celui de `/client/` est réglé pour le navigateur |
+| `ruffle-<système>.tar.gz`, `relay-<système>.tar.gz` | Ruffle et le relais, pour Windows, Mac et Linux |
+
+Ruffle et le relais sont assemblés sous Linux pour tous les systèmes (`tools/build-components.sh`), avec le JDK fixé dans
+`components.env`. Tant que rien ne change, leurs archives restent identiques : le joueur ne les retélécharge pas.
+
+La signature demande deux secrets dans ce dépôt (Settings, Secrets and variables, Actions), les mêmes que dans
+Emu129-Uplauncher : `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Sans eux, la CI affiche un
+avertissement et la liste n'est pas signée : l'Uplauncher la refuse. `uplauncher.pub` est la clé publique correspondante.
+
+Pour vérifier ce qui est en ligne : `node tools/check-game-files.mjs https://<site> uplauncher.pub`.
 
 ## Installer
 
