@@ -11,11 +11,12 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const RUFFLE = {
-  "windows-x86_64": "ruffle-windows-x86_64",
-  "darwin-x86_64": "ruffle-darwin-universal",
-  "darwin-aarch64": "ruffle-darwin-universal",
-  "linux-x86_64": "ruffle-linux-x86_64",
+// Système des archives de Ruffle et du lecteur Flash : la même pour les deux puces de Mac.
+const PLAYERS = {
+  "windows-x86_64": "windows-x86_64",
+  "darwin-x86_64": "darwin-universal",
+  "darwin-aarch64": "darwin-universal",
+  "linux-x86_64": "linux-x86_64",
 };
 const DESKTOP_FILES = ["config.xml", "server.txt"];
 
@@ -48,10 +49,12 @@ const lines = files.map((path) => {
 writeFileSync(join(output, "files.txt"), lines.join(""));
 
 const platforms = {};
-for (const [platform, ruffle] of Object.entries(RUFFLE)) {
+const component = (name) => publish(join(components, `${name}.tar.gz`), `${name}.tar.gz`);
+for (const [platform, players] of Object.entries(PLAYERS)) {
   platforms[platform] = {
-    ruffle: publish(join(components, `${ruffle}.tar.gz`), `${ruffle}.tar.gz`),
-    relay: publish(join(components, `relay-${platform}.tar.gz`), `relay-${platform}.tar.gz`),
+    ruffle: component(`ruffle-${players}`),
+    flash: component(`flash-${players}`),
+    relay: component(`relay-${platform}`),
   };
 }
 const manifest = {

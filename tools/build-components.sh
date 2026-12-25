@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Assemble Ruffle et le relais de chaque système, que l'Uplauncher télécharge à part du client :
+# Assemble Ruffle, le lecteur Flash et le relais de chaque système, que l'Uplauncher télécharge à part du client :
 #
 #   tools/build-components.sh <dossier des icônes> <dossier de sortie>
 #
-#   ruffle-<système>.tar.gz et relay-<système>.tar.gz, systèmes nommés comme dans Tauri (windows-x86_64…).
+#   ruffle-<système>.tar.gz, flash-<système>.tar.gz et relay-<système>.tar.gz, systèmes nommés comme dans Tauri (windows-x86_64…).
 #
 # Tout se fait sous Linux x86_64 : la publication du site n'attend pas une machine Windows ou Mac.
 # À sources égales, les archives sont identiques octet pour octet : le joueur ne retélécharge que ce qui a changé.
@@ -37,6 +37,12 @@ for jdk in JDK_LINUX_X64 JDK_WINDOWS_X64 JDK_MAC_X64 JDK_MAC_ARM64; do
   download "$jdk" "$jdk_site" & pids+=($!)
 done
 download CODESIGN "https://github.com/indygreg/apple-platform-rs/releases/download/$CODESIGN_RELEASE" & pids+=($!)
+download ADOBE_WINDOWS "$ADOBE_URL/Windows" & pids+=($!)
+download ADOBE_MAC "$ADOBE_URL/Macintosh" & pids+=($!)
+download ADOBE_LINUX "$ADOBE_URL/Linux" & pids+=($!)
+download GTK "$UBUNTU_URL/g/gtk%2b2.0" & pids+=($!)
+download NSS "$UBUNTU_URL/n/nss" & pids+=($!)
+download NSPR "$UBUNTU_URL/n/nspr" & pids+=($!)
 for pid in "${pids[@]}"; do wait "$pid"; done
 mkdir "$work/codesign"
 tar -xzf "$work/$CODESIGN" -C "$work/codesign" --strip-components=1
@@ -110,6 +116,31 @@ if grep -q com.apple.security.app-sandbox "$work/$contents/MacOS/Dofus"; then
   exit 1
 fi
 pack ruffle-darwin-universal "$work/mac"
+
+# ---------- Lecteur Flash ----------
+
+# Laissé tel quel, avec la signature d'Adobe.
+mkdir -p "$work/flash-windows" "$work/flash-mac" "$work/flash-linux/lib/licenses" "$work/flash-packages"
+cp "$work/$ADOBE_WINDOWS" "$work/flash-windows/flashplayer.exe"
+pack flash-windows-x86_64 "$work/flash-windows"
+
+# Programme Intel : une puce M le fait tourner avec Rosetta 2.
+7z x -y -o"$work/flash-dmg" "$work/$ADOBE_MAC" "Flash Player/Flash Player.app" >/dev/null
+mv "$work/flash-dmg/Flash Player/Flash Player.app" "$work/flash-mac/"
+chmod -R u=rwX,go=rX "$work/flash-mac"
+chmod 755 "$work/flash-mac/Flash Player.app/Contents/MacOS/Flash Player"
+pack flash-darwin-universal "$work/flash-mac"
+
+tar -xzf "$work/$ADOBE_LINUX" -C "$work/flash-linux" flashplayer
+for package in "$GTK" "$NSS" "$NSPR"; do
+  dpkg -x "$work/$package" "$work/flash-packages"
+  name=${package%%_*}
+  cp -L "$work/flash-packages/usr/share/doc/$name/copyright" "$work/flash-linux/lib/licenses/$name.txt"
+done
+# Le paquet de NSS range ses modules dans nss/, avec un lien à côté : seul le vrai fichier compte.
+find "$work/flash-packages/usr/lib" -regextype posix-extended -not -lname 'nss/*' \
+  -regex '.*/lib(gtk-x11|gdk-x11|nss|nspr|smime|ssl|plc|plds|softokn|freebl)[^/]*\.so[^/]*' -exec cp -a {} "$work/flash-linux/lib/" \;
+pack flash-linux-x86_64 "$work/flash-linux"
 
 rm -rf "$work"
 ls -l "$output"
