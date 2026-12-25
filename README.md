@@ -1,10 +1,11 @@
 # Client Dofus 1.29.1 pour Emu129, avec Ruffle
 
-Construit le client avec [Ruffle](https://ruffle.rs) à la place de Flash Player, pour Windows, Mac (puces M et Intel)
-et Linux, et une image Docker qui permet de jouer dans un navigateur.
+Construit le client avec [Ruffle](https://ruffle.rs) à la place de Flash Player, dans une image Docker qui permet de jouer
+dans un navigateur et qui donne à l'[Uplauncher](https://github.com/Emu129/Emu129-Uplauncher) les fichiers du jeu qu'il
+installe sur Windows, Mac (puces M et Intel) et Linux.
 
-> **Ce dépôt doit rester privé.** Le code ne contient aucun fichier d'Ankama, mais les exécutables et l'image publiés, si :
-> ne les redistribue pas.
+> **Ce dépôt doit rester privé.** Le code ne contient aucun fichier d'Ankama, mais l'image publiée, si :
+> ne la redistribue pas.
 
 ## Contenu
 
@@ -12,8 +13,8 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 
 - `patches/` et `tools/` : adaptations du client à Ruffle, appliquées par `tools/prepare.sh` avec celles d'Emu129-client
   (ses patchs `.pl`, son `apply.pl` et ses classes `patches/sources`, recompilées par FFDec).
-- `installer/`, `mac/` et `linux/` : assemblage des versions de bureau.
-- `relay/` : relais des versions de bureau vers un serveur hébergé derrière HTTPS. Avec `--serve`, il tourne
+- `mac/` : description et droits de l'application Mac de Ruffle.
+- `relay/` : relais du jeu installé vers un serveur hébergé derrière HTTPS. Avec `--serve`, il tourne
   seul, pour l'Uplauncher, qui lance lui-même les fenêtres du jeu.
 - `web/` et `compose.yaml` : page, relais et image Docker du client navigateur.
 - `ruffle.env` : version de Ruffle embarquée.
@@ -28,7 +29,7 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 | `tools/SplitAccessories.java`, `patches/loader-accessories.pl` | Un personnage ne charge que les équipements qu'il porte, au lieu de tous ceux du jeu. Sans cela, la mémoire se remplit jusqu'au plantage. |
 | `tools/copy-fonts.pl` | Polices d'origine (Verdana) au lieu d'Arial. |
 | `tools/WidenImports.java` | Cartes et objets visibles. |
-| `tools/brand.pl` | Nom et icône de Dofus à la place de ceux de Ruffle, dans les versions de bureau. |
+| `tools/brand.pl` | Nom et icône de Dofus à la place de ceux de Ruffle, dans le jeu installé par l'Uplauncher. |
 | `web/index.html` (touches Maj et Ctrl) | Navigateur : Maj ou Ctrl ne reste plus enfoncé quand la page perd la main pendant que la touche est tenue. Avant, chaque clic devenait Maj + clic (objet inséré dans le tchat) ou Ctrl + clic. À chaque clic, la page envoie à Ruffle le relâchement des touches que le navigateur ne voit pas tenues. |
 
 ## Accès de la CI à Emu129-client
@@ -43,7 +44,7 @@ La CI lit Emu129-client avec une clé de déploiement en lecture seule. À faire
 ## Reconstruire quand Emu129-client change
 
 Le client vient d'Emu129-client : sans reconstruction ici, ses changements (patchs, `menuadmin.xml`…) n'arrivent ni
-dans les versions de bureau ni sur le site. La CI d'Emu129-client lance donc celle-ci, avec publication, à chaque push
+chez les joueurs de l'Uplauncher ni sur le site. La CI d'Emu129-client lance donc celle-ci, avec publication, à chaque push
 sur son `main`. Elle a besoin d'un jeton, à créer une fois :
 
 1. GitHub, Settings, Developer settings, Personal access tokens, Fine-grained tokens : « Generate new token ».
@@ -56,9 +57,13 @@ Build, « Run workflow » sur `main`, en cochant « Publish a version ».
 
 ## Publier une version
 
-Chaque push sur `main` publie une version : la CI prend le dernier tag `vX.Y.Z`, augmente le dernier chiffre,
-crée le tag sur le commit et met l'installateur `.exe`, le `.dmg` et l'archive Linux dans Releases. L'image arrive sur
-ghcr.io avec ce tag et `latest`.
+Chaque push sur `main` publie une version : la CI prend le dernier tag `vX.Y.Z`, augmente le dernier chiffre, met l'image
+sur ghcr.io avec ce numéro et `latest`, la déploie, puis crée le tag sur le commit. Le navigateur et l'Uplauncher
+prennent la nouvelle version tout seuls.
+
+Les Releases ne reçoivent plus rien depuis EMU129-110 : l'Uplauncher remplace l'installateur `.exe`, le `.dmg` et
+l'archive Linux. Les anciennes y restent, et les clients déjà installés continuent de se mettre à jour (voir « Anciens
+clients de bureau »).
 
 Pour changer de numéro majeur ou mineur, pousser le tag à la main : les versions suivantes partent de lui.
 
@@ -71,13 +76,19 @@ git push origin v1.1.0
 
 Pour jouer sur un serveur qui tourne sur une autre machine, crée la variable `SERVER_ADDRESS` dans ce dépôt :
 Settings, Secrets and variables, Actions, onglet Variables. Valeur : l'adresse IPv4 fixe de cette machine, par exemple
-`192.168.1.50`. Les versions publiées ensuite proposent deux serveurs dans **Perso** : **En ligne** (cette adresse) et **Local**.
+`192.168.1.50`. Le jeu installé par l'Uplauncher propose alors deux serveurs dans **Perso** : **En ligne** (cette adresse) et **Local**.
 Les ports attendus sont 450, 5555 et 8080.
 
 Si le serveur est hébergé derrière HTTPS avec l'image du client navigateur (Dokploy, Traefik), mets plutôt l'adresse de
 cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un petit relais, lancé et arrêté avec lui,
 qui utilise le même chemin que la version navigateur : seul le port 443 sert, et tout est chiffré. Il suffit de choisir
 **Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relay.log` dans le dossier temporaire de l'ordinateur.
+
+## Anciens clients de bureau
+
+Les installateurs publiés dans Releases jusqu'à EMU129-110 ne sont plus construits. Ceux que des joueurs ont encore
+utilisent leur propre copie de `relay/`, et le site doit garder pour eux `/client-manifest.txt`, `/client/` et
+`/desktop-login/`. La CI vérifie toujours leur mise à jour.
 
 ### Connexion par Authelia
 
@@ -127,16 +138,7 @@ Pour vérifier ce qui est en ligne : `node tools/check-game-files.mjs https://<s
 
 ## Installer
 
-Démarre d'abord le serveur Emu129, puis choisis **Perso** et **Local**. Ce choix vise `127.0.0.1` :
-le serveur doit tourner sur la même machine que le client.
-
-- **Windows** : lance `Dofus-Setup-<version>.exe`. Il n'est pas signé, SmartScreen peut avertir.
-- **Mac** : ouvre le `.dmg` et glisse « Dofus » dans Applications. L'application n'est pas signée par Apple :
-  au premier lancement macOS la bloque, il faut l'autoriser dans Réglages Système, Confidentialité et sécurité,
-  « Ouvrir quand même ».
-- **Linux** (x86_64) : extrais `Dofus-Linux-<version>.tar.gz` et lance `./launch.sh`, qui ajoute aussi Dofus au
-  menu des applications. Il faut ALSA
-  (`libasound2`) et, sous X11, `libxkbcommon-x11`, présents sur la plupart des distributions de bureau.
+Avec l'[Uplauncher](https://github.com/Emu129/Emu129-Uplauncher), à télécharger sur la page « Télécharger » du site.
 
 ## Jouer dans un navigateur, avec Docker
 
@@ -181,8 +183,7 @@ réseau peuvent alors jouer avec les mêmes comptes et personnages.
 1. Donne une adresse IPv4 fixe à la machine (réservation DHCP dans la box).
 2. Copies-y `compose.yaml`, `.env.example` renommé en `.env`, et le dossier `client/data/maps` d'Emu129-client.
 3. Remplis `.env`, puis lance `docker login ghcr.io` et `docker compose up -d`.
-4. Sur chaque appareil, ouvre `http://<adresse>:8000/` ou installe un client construit avec
-   `SERVER_ADDRESS`, et choisis **Perso**, **En ligne**.
+4. Sur chaque appareil, ouvre `http://<adresse>:8000/` et choisis **Perso**, **En ligne**.
 
 | Réglage du serveur | Variable d'environnement |
 |---|---|

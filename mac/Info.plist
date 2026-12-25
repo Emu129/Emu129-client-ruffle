@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>launcher</string>
+    <string>Dofus</string>
     <key>CFBundleIconFile</key>
     <string>Dofus</string>
     <key>CFBundleIdentifier</key>
