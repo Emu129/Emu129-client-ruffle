@@ -110,7 +110,7 @@ L'image les sert sous `/game/`, et chaque publication les renouvelle :
 | `manifest.json` | Version, adresse du serveur, taille et empreinte SHA-256 de tout ce qui suit |
 | `manifest.json.sig` | Signature de `manifest.json`, faite avec la clé de l'Uplauncher |
 | `files.txt` | Fichiers du client : empreinte, taille, chemin. Chacun se télécharge sous `/client/` |
-| `client.tar` | Tous ces fichiers en un seul téléchargement, pour la première installation |
+| `client.tar` | Tous ces fichiers en un seul téléchargement, pour la première installation. Accepte la reprise (`Range`) au début de chaque fichier |
 | `config.xml` | Celui du client de bureau. Celui de `/client/` est réglé pour le navigateur |
 | `ruffle-<système>.tar.gz`, `relay-<système>.tar.gz` | Ruffle et le relais, pour Windows, Mac et Linux |
 

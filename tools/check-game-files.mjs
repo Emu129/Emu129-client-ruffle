@@ -10,8 +10,8 @@ const [site, keyFile] = process.argv.slice(2);
 const base = `${site.replace(/\/$/, "")}/game/`;
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-async function get(url) {
-  const response = await fetch(new URL(url, base));
+async function get(url, headers = {}) {
+  const response = await fetch(new URL(url, base), { headers });
   if (!response.ok) throw new Error(`${response.status} for ${response.url}`);
   return response;
 }
@@ -87,6 +87,16 @@ console.log(`Version ${manifest.version}: ${archives.size} components OK`);
 // Un fichier seul, pris comme pour une mise à jour.
 const [path, file] = [...expected].find(([name]) => name === "loader.swf");
 await fetchChecked({ url: client.filesUrl + path, size: file.size, sha256: file.hash });
+
+// Reprise d'un téléchargement interrompu : l'archive à partir du dernier fichier de la liste.
+const [lastPath, last] = [...expected].at(-1);
+const blocks = (size) => 512 + Math.ceil(size / 512) * 512;
+const start = [...expected.values()].reduce((sum, { size }) => sum + blocks(size), 0) - blocks(last.size);
+const resumed = await get(client.archive, { Range: `bytes=${start}-` });
+if (resumed.status !== 206) throw new Error(`Resume refused: ${resumed.status}`);
+const entries = [];
+for await (const [name, data] of readTar(resumed.body)) entries.push(`${name} ${sha256(data)}`);
+if (entries.join() !== `${lastPath} ${last.hash}`) throw new Error(`Wrong resumed archive: ${entries.join().slice(0, 200)}`);
 
 for await (const [name, data] of readTar((await get(client.archive)).body)) {
   const file = expected.get(name);
