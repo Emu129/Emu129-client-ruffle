@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Droits de Ruffle sur Mac. Les siens l'enferment dans un bac à sable (app-sandbox), d'où il ne voit ni le client ni
+     nos dossiers de réglages. On ne garde que celui qui permet de charger OpenH264. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

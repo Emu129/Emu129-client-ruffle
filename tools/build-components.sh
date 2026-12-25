@@ -104,7 +104,11 @@ perl -e '
   print "icns", pack("N", length($png) + 16), "ic10", pack("N", length($png) + 8), $png;
 ' "$icons/dofus.png" > "$work/$contents/Resources/Dofus.icns"
 # Signature locale, sans compte développeur Apple : obligatoire pour s'exécuter sur une puce M.
-"$work/codesign/rcodesign" sign "$work/mac/Dofus.app" >/dev/null
+"$work/codesign/rcodesign" sign --entitlements-xml-file mac/entitlements.plist "$work/mac/Dofus.app" >/dev/null
+if grep -q com.apple.security.app-sandbox "$work/$contents/MacOS/Dofus"; then
+  echo "The Mac version of Ruffle is still sandboxed: it cannot read the game" >&2
+  exit 1
+fi
 pack ruffle-darwin-universal "$work/mac"
 
 rm -rf "$work"
