@@ -13,7 +13,8 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 - `patches/` et `tools/` : adaptations du client à Ruffle, appliquées par `tools/prepare.sh` avec celles d'Emu129-client
   (ses patchs `.pl`, son `apply.pl` et ses classes `patches/sources`, recompilées par FFDec).
 - `installer/`, `mac/` et `linux/` : assemblage des versions de bureau.
-- `relay/` : relais des versions de bureau vers un serveur hébergé derrière HTTPS.
+- `relay/` : relais des versions de bureau vers un serveur hébergé derrière HTTPS. Avec `--serve`, il tourne
+  seul, pour l'Uplauncher, qui lance lui-même les fenêtres du jeu.
 - `web/` et `compose.yaml` : page, relais et image Docker du client navigateur.
 - `ruffle.env` : version de Ruffle embarquée.
 - `components.env`, `uplauncher.pub` et `tools/game-*`, `tools/build-components.sh`, `tools/check-game-files.mjs` : fichiers

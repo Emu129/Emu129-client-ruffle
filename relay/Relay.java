@@ -43,14 +43,21 @@ import com.sun.net.httpserver.HttpServer;
  *
  * Lancement : java -m relay/relay.Relay <https://serveur> [--update-client] <commande du client...>
  * Avec --update-client, le dossier courant (le client) est d'abord mis à jour depuis le site : voir ClientUpdater.
- * Le relais s'arrête avec le client. Journal : emu129-relay.log, dans le dossier temporaire.
+ * Le relais s'arrête avec le client. Journal : emu129-relay.log, dans le dossier temporaire, ou le fichier donné par
+ * -Demu129.log=<fichier>.
+ *
+ * Pour l'Uplauncher, qui lance lui-même les fenêtres du jeu et s'occupe des mises à jour et de la connexion :
+ * java -m relay/relay.Relay <https://serveur> --serve
+ * Le relais écrit READY quand ses ports sont ouverts, ou PORT_IN_USE et s'arrête (code 3). Il s'arrête quand son entrée
+ * standard se ferme : même si l'Uplauncher plante, il ne reste jamais seul.
  */
 public class Relay {
     static final int LOGIN_PORT = 14500;
     static final int GAME_PORT = 15555;
     static final int HTTP_PORT = 18080;
 
-    static final Path LOG_FILE = Path.of(System.getProperty("java.io.tmpdir"), "emu129-relay.log");
+    static final Path LOG_FILE = Path.of(System.getProperty("emu129.log",
+            Path.of(System.getProperty("java.io.tmpdir"), "emu129-relay.log").toString()));
     static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     static String server;
@@ -61,6 +68,10 @@ public class Relay {
             System.exit(2);
         }
         server = args[0].replaceFirst("/$", "");
+        if (args[1].equals("--serve")) {
+            serve();
+            return;
+        }
         boolean updateClient = args[1].equals("--update-client");
         List<String> command = List.copyOf(Arrays.asList(args).subList(updateClient ? 2 : 1, args.length));
         if (command.isEmpty()) {
@@ -83,6 +94,23 @@ public class Relay {
         command = DesktopLogin.withParameters(command, DesktopLogin.parameters(server));
         Process client = new ProcessBuilder(withFrameRate(command)).inheritIO().start();
         System.exit(client.waitFor());
+    }
+
+    /** Relais seul, sans client : voir la documentation de la classe. */
+    static void serve() throws IOException {
+        Files.deleteIfExists(LOG_FILE);
+        try {
+            start();
+        } catch (IOException e) {
+            log("Relay not started, a port is already in use (another client open?)", e);
+            System.out.println("PORT_IN_USE");
+            System.exit(3);
+        }
+        log("Relay ready for " + server);
+        System.out.println("READY");
+        System.in.transferTo(OutputStream.nullOutputStream());
+        log("Relay stopped");
+        System.exit(0);
     }
 
     /**
