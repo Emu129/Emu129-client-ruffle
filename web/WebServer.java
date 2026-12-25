@@ -152,7 +152,7 @@ public class WebServer {
                 if (path.equals("/settings.js")) settings(out);
                 else if (path.equals("/client-manifest.txt")) manifest(out, withBody,
                         headers.getOrDefault("accept-encoding", "").contains("gzip"));
-                else if (path.equals("/game/client.tar")) clientArchive(out, withBody);
+                else if (path.equals("/game/client.tar")) clientArchive(out, withBody, headers.get("range"));
                 else if (path.startsWith("/dofus/") && !path.contains("..")) proxyHttp(out, p[1], withBody);
                 else serveFile(out, path, withBody, headers.get("if-modified-since"),
                         headers.getOrDefault("accept-encoding", "").contains("gzip"));
@@ -253,8 +253,11 @@ public class WebServer {
     /**
      * Archive .tar du client, pour une première installation : 27 000 fichiers en un seul téléchargement. Les fichiers
      * sont déjà compressés (5 % à gagner), l'assembler ici évite de les stocker deux fois dans l'image.
+     *
+     * L'ordre et la taille de chaque fichier viennent de files.txt : l'Uplauncher sait où commence chacun, et reprend un
+     * téléchargement interrompu avec « Range: bytes=<début>- ».
      */
-    static void clientArchive(OutputStream socket, boolean withBody) throws IOException {
+    static void clientArchive(OutputStream socket, boolean withBody, String range) throws IOException {
         Path list = root.resolve("game/files.txt");
         if (!Files.isRegularFile(list)) {
             text(socket, 404, "not found");
@@ -262,16 +265,25 @@ public class WebServer {
         }
         record Entry(String name, long size) {
         }
+        long wanted = rangeStart(range);
+        long start = 0;    // reste à 0, donc archive entière, si la reprise demandée ne tombe pas au début d'un fichier
         List<Entry> entries = new ArrayList<>();
-        long total = 2 * TAR_BLOCK;    // deux blocs vides terminent l'archive
+        long total = 0;
         for (String line : Files.readAllLines(list)) {
             String[] p = line.split(" ", 3);
             Entry e = new Entry(p[2], Long.parseLong(p[1]));
+            if (total == wanted) {
+                start = wanted;
+                entries.clear();
+            }
             entries.add(e);
             total += TAR_BLOCK + e.size() + tarPadding(e.size());
         }
+        total += 2 * TAR_BLOCK;    // deux blocs vides terminent l'archive
         // X-Accel-Buffering : nginx transmet au fur et à mesure, sans copier l'archive sur son disque.
-        header(socket, 200, "application/x-tar", total, "no-cache", new String[] {"X-Accel-Buffering: no\r\n"});
+        String extra = "X-Accel-Buffering: no\r\nAccept-Ranges: bytes\r\n";
+        if (start > 0) extra += "Content-Range: bytes " + start + "-" + (total - 1) + "/" + total + "\r\n";
+        header(socket, start > 0 ? 206 : 200, "application/x-tar", total - start, "no-cache", new String[] {extra});
         if (withBody) {
             OutputStream out = new BufferedOutputStream(socket, 65_536);
             for (Entry e : entries) {
@@ -283,6 +295,11 @@ public class WebServer {
             out.flush();
         }
         socket.flush();
+    }
+
+    /** Début demandé par « Range: bytes=<début>- », 0 sans cet en-tête ou s'il a une autre forme. */
+    static long rangeStart(String range) {
+        return range != null && range.matches("bytes=[0-9]{1,15}-") ? Long.parseLong(range.substring(6, range.length() - 1)) : 0;
     }
 
     static int tarPadding(long size) {
