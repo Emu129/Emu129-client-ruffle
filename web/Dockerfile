@@ -1,9 +1,9 @@
 # Client Dofus 1.29.1 jouable dans un navigateur. Contexte : racine du dépôt, après préparation de dist/ (voir la CI).
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 COPY web/WebServer.java /src/
-RUN javac --release 21 -d /classes /src/WebServer.java
+RUN javac --release 25 -d /classes /src/WebServer.java
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 COPY --from=build /classes /opt/emu129
 COPY dist/client /site/client
 COPY dist/ruffle /site/ruffle
