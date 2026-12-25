@@ -134,6 +134,14 @@ jobs:
             "$java" -Djava.io.tmpdir=dist -m relay/relay.Relay https://localhost java --version
             cat dist/emu129-relay.log
             grep -q 'Relay ready' dist/emu129-relay.log
+            # Comme l'Uplauncher : prêt, puis arrêté quand son entrée se ferme. Un second relais le dit et s'arrête.
+            { sleep 15; } | "$java" -Demu129.log=dist/serve.log -m relay/relay.Relay https://localhost --serve > dist/serve.txt & serve=$!
+            for _ in $(seq 10); do grep -q READY dist/serve.txt && break; sleep 1; done
+            grep -q READY dist/serve.txt
+            [ "$("$java" -Demu129.log=dist/second.log -m relay/relay.Relay https://localhost --serve < /dev/null | tr -d '\r')" = PORT_IN_USE ]
+            wait $serve
+            grep -q 'Relay stopped' dist/serve.log
+            rm dist/serve.txt dist/serve.log dist/second.log
           done
           rm dist/emu129-relay.log
 
