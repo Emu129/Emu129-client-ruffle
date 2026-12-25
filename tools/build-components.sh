@@ -97,9 +97,8 @@ contents=mac/Dofus.app/Contents
 brand MAC Ruffle.app/Contents/MacOS/ruffle $contents/MacOS/Dofus
 mkdir "$work/$contents/Resources"
 cp "$work/ruffle-MAC/LICENSE.md" "$work/$contents/Resources/"
-sed -e 's|<string>launcher</string>|<string>Dofus</string>|' -e "s|<string>0\.0\.0</string>|<string>$ruffle_version</string>|" \
-  mac/Info.plist > "$work/$contents/Info.plist"
-grep -q '<string>Dofus</string>' "$work/$contents/Info.plist"
+sed "s|<string>0\.0\.0</string>|<string>$ruffle_version</string>|" mac/Info.plist > "$work/$contents/Info.plist"
+grep -q "<string>$ruffle_version</string>" "$work/$contents/Info.plist"
 # Icône .icns : un en-tête, puis l'image de 1024 x 1024 telle quelle (type ic10), que macOS réduit au besoin.
 perl -e '
   local $/;

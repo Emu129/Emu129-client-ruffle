@@ -1,16 +1,10 @@
 name: Prepare the client
-description: Fetches Emu129-client, adapts it to Ruffle in dist/client and puts Ruffle in dist/ruffle.
+description: Fetches Emu129-client, adapts it to Ruffle in dist/client and puts Ruffle for the web in dist/ruffle.
 
 inputs:
   deploy-key:
     description: Read-only deploy key for Emu129-client (see README)
     required: true
-  ruffle:
-    description: WINDOWS, MAC, LINUX or WEB
-    required: true
-  server-address:
-    description: Address of the home server, optional
-    default: ""
 
 runs:
   using: composite
@@ -29,11 +23,9 @@ runs:
         persist-credentials: false
         path: source
 
-    # Mac : Temurin n'est pas repris du cache des runners et se télécharge par l'API d'Adoptium, coupée
-    # depuis l'incident de sécurité du 24 décembre 2026. Corretto (Amazon) existe pour les Mac M et Intel.
     - uses: actions/setup-java@v6
       with:
-        distribution: ${{ runner.os == 'macOS' && 'corretto' || 'temurin' }}
+        distribution: temurin
         java-version: "25"
 
     - name: Adapt the client
@@ -42,31 +34,6 @@ runs:
         bash tools/prepare.sh source dist/client
         cp -R source/icons dist/icons
 
-    - name: Add the home server
-      if: inputs.server-address != ''
-      shell: bash
-      env:
-        SERVER_ADDRESS: ${{ inputs.server-address }}
-      run: perl source/tools/home-server.pl dist/client "$SERVER_ADDRESS"
-
     - name: Download Ruffle
       shell: bash
-      env:
-        RUFFLE: ${{ inputs.ruffle }}
-      run: bash tools/download-ruffle.sh "$RUFFLE"
-
-    # VERSION vient du workflow.
-    - name: Give Ruffle the name and icon of Dofus
-      if: inputs.ruffle != 'WEB'
-      shell: bash
-      env:
-        RUFFLE: ${{ inputs.ruffle }}
-      run: |
-        cd dist/ruffle
-        case "$RUFFLE" in
-          WINDOWS) program=ruffle.exe branded=Dofus.exe ;;
-          MAC) program=Ruffle.app/Contents/MacOS/ruffle branded=Dofus ;;
-          LINUX) program=ruffle branded=dofus ;;
-        esac
-        perl ../../tools/brand.pl "$program" ../icons/dofus.ico "$VERSION" "$branded"
-        rm "$program"
+      run: bash tools/download-ruffle.sh WEB
