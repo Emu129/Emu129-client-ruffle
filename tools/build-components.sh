@@ -137,7 +137,8 @@ for package in "$GTK" "$NSS" "$NSPR"; do
   name=${package%%_*}
   cp -L "$work/flash-packages/usr/share/doc/$name/copyright" "$work/flash-linux/lib/licenses/$name.txt"
 done
-find "$work/flash-packages/usr/lib" -regextype posix-extended \
+# Le paquet de NSS range ses modules dans nss/, avec un lien à côté : seul le vrai fichier compte.
+find "$work/flash-packages/usr/lib" -regextype posix-extended -not -lname 'nss/*' \
   -regex '.*/lib(gtk-x11|gdk-x11|nss|nspr|smime|ssl|plc|plds|softokn|freebl)[^/]*\.so[^/]*' -exec cp -a {} "$work/flash-linux/lib/" \;
 pack flash-linux-x86_64 "$work/flash-linux"
 
