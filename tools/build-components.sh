@@ -31,7 +31,7 @@ pack() {
   tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$2" -cf - . | gzip -9n > "$output/$1.tar.gz"
 }
 
-jdk_site="https://github.com/adoptium/temurin21-binaries/releases/download/$JDK_RELEASE"
+jdk_site="https://corretto.aws/downloads/resources/$JDK_VERSION"
 pids=()
 for jdk in JDK_LINUX_X64 JDK_WINDOWS_X64 JDK_MAC_X64 JDK_MAC_ARM64; do
   download "$jdk" "$jdk_site" & pids+=($!)

@@ -12,5 +12,11 @@ trap 'rm -rf "$classes"' EXIT
 classes_path=$classes
 if [ "${RUNNER_OS:-}" = Windows ]; then classes_path=$(cygpath -w "$classes"); fi
 # Depuis Java 24, un JDK peut venir sans son dossier jmods : son propre jlink sait alors se servir du JDK lui-même.
-"$target/bin/jlink" --module-path "$classes_path" --add-modules relay \
+jlink="$target/bin/jlink" module_path=$classes_path
+# JDK d'un autre système (tools/build-components.sh) : son jlink ne se lance pas ici, celui de JAVA_HOME lit ses jmods.
+if ! "$jlink" --version >/dev/null 2>&1; then
+  [ -d "$target/jmods" ] || { echo "No usable jlink and no jmods in $target" >&2; exit 1; }
+  jlink="$JAVA_HOME/bin/jlink" module_path="$target/jmods:$classes_path"
+fi
+"$jlink" --module-path "$module_path" --add-modules relay \
   --strip-java-debug-attributes --no-header-files --no-man-pages --output "$output"
