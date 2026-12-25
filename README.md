@@ -114,8 +114,9 @@ L'image les sert sous `/game/`, et chaque publication les renouvelle :
 | `client.tar` | Tous ces fichiers en un seul téléchargement, pour la première installation. Accepte la reprise (`Range`) au début de chaque fichier |
 | `config.xml` | Celui du client de bureau. Celui de `/client/` est réglé pour le navigateur |
 | `ruffle-<système>.tar.gz`, `relay-<système>.tar.gz` | Ruffle et le relais, pour Windows, Mac et Linux |
+| `flash-<système>.tar.gz` | Le lecteur Flash d'Adobe, téléchargé seulement par les joueurs qui le choisissent. Il lit les mêmes fichiers du client |
 
-Ruffle et le relais sont assemblés sous Linux pour tous les systèmes (`tools/build-components.sh`), avec le JDK fixé dans
+Ruffle, le lecteur Flash et le relais sont assemblés sous Linux pour tous les systèmes (`tools/build-components.sh`), avec le JDK et les lecteurs fixés dans
 `components.env`. Tant que rien ne change, leurs archives restent identiques : le joueur ne les retélécharge pas.
 
 La signature demande deux secrets dans ce dépôt (Settings, Secrets and variables, Actions), les mêmes que dans
