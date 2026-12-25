@@ -29,10 +29,12 @@ runs:
         persist-credentials: false
         path: source
 
+    # Mac : Temurin n'est pas repris du cache des runners et se télécharge par l'API d'Adoptium, coupée
+    # depuis l'incident de sécurité du 24 décembre 2026. Corretto (Amazon) existe pour les Mac M et Intel.
     - uses: actions/setup-java@v6
       with:
-        distribution: temurin
-        java-version: "21"
+        distribution: ${{ runner.os == 'macOS' && 'corretto' || 'temurin' }}
+        java-version: "25"
 
     - name: Adapt the client
       shell: bash
