@@ -221,6 +221,27 @@
     setTimeout(() => releaseModifiers(shift, control), 0);
   }, true);
 </script>
+<script>
+  // Options « Comportement en arrière-plan » de Dofus Retro (EMU129-136) : le jeu ne sait pas si sa fenêtre est active.
+  // Il demande « window-activity?active=1 » (ou 0, l'état qu'il connaît) ; la page garde cette demande et y répond quand
+  // l'état change, sans passer par le réseau. Pas d'ExternalInterface : Ruffle ne l'ouvre qu'avec allowScriptAccess, qui
+  // laisserait aussi un lien « javascript: » affiché dans le jeu agir sur la page.
+  const networkFetch = window.fetch.bind(window);
+  let answerActivity = () => {};
+  window.fetch = (resource, options) => {
+    const url = new URL(resource instanceof Request ? resource.url : resource, location.href);
+    if (!url.pathname.endsWith("/window-activity")) return networkFetch(resource, options);
+    const known = url.searchParams.get("active") === "1";
+    return new Promise((ok) => {
+      answerActivity = () => {
+        if (document.hasFocus() !== known) ok(new Response("active=" + (known ? 0 : 1)));
+      };
+      answerActivity();
+    });
+  };
+  window.addEventListener("focus", () => answerActivity());
+  window.addEventListener("blur", () => answerActivity());
+</script>
 <script src="ruffle/ruffle.js"></script>
 <script>
   // Joueur connecté sur le site (même domaine, cookie de session) : le serveur donne un jeton à usage unique, que le
