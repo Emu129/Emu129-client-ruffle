@@ -128,6 +128,7 @@ final class FakeSite implements AutoCloseable {
                 socket.close();
                 return;
             }
+            socket.setSoTimeout(10_000);
             DataInputStream in = new DataInputStream(socket.getInputStream());
             String path = readLine(in).split(" ")[1];
             Map<String, String> headers = new HashMap<>();

@@ -36,8 +36,8 @@ final class ClientWriter implements WebSocket.Listener {
 
     @Override
     public void onOpen(WebSocket remote) {
-        Thread.ofVirtual().start(() -> watch(remote));
         remote.request(1);
+        Thread.ofVirtual().start(() -> watch(remote));
     }
 
     /** Demande régulièrement au site s'il est encore là, et déconnecte le client dès que la connexion est perdue. */
