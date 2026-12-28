@@ -55,9 +55,9 @@ jobs:
       matrix:
         include:
           - { name: Linux, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, features: "jpegxr,fontconfig-dlopen" }
-          - { name: Windows, os: windows-2025, target: x86_64-pc-windows-msvc, features: jpegxr, rustflags: "-Ctarget-feature=+crt-static" }
-          - { name: Mac Intel, os: macos-26, target: x86_64-apple-darwin, features: "sandbox,jpegxr,fontconfig-dlopen", macos: "10.7" }
-          - { name: Mac ARM, os: macos-26, target: aarch64-apple-darwin, features: "sandbox,jpegxr,fontconfig-dlopen", macos: "11.0" }
+          - { name: Windows, os: windows-2025, target: x86_64-pc-windows-msvc, features: "jpegxr,web_chat", rustflags: "-Ctarget-feature=+crt-static" }
+          - { name: Mac Intel, os: macos-26, target: x86_64-apple-darwin, features: "sandbox,jpegxr,fontconfig-dlopen,web_chat", macos: "10.7" }
+          - { name: Mac ARM, os: macos-26, target: aarch64-apple-darwin, features: "sandbox,jpegxr,fontconfig-dlopen,web_chat", macos: "11.0" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:

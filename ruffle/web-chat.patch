@@ -1,0 +1,2079 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 94ec4b07..8cb815b7 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -320,6 +320,29 @@ dependencies = [
+  "syn 3.0.10",
+ ]
+ 
++[[package]]
++name = "atk"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "780a62f5d3373a8461bdc9258527bd03fe9299779446681199005712b24cc1d7"
++dependencies = [
++ "atk-sys",
++ "glib",
++ "libc",
++]
++
++[[package]]
++name = "atk-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "56fd0f13d1dedae306538653b8e42034a2260d1ac3ee920e7a5c31475d7184a5"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "atomic-waker"
+ version = "1.1.2"
+@@ -350,7 +373,16 @@ version = "0.10.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "09ec2f926cc3060f09db9ebc5b52823d85268d24bb917e472c0c4bea35780a7d"
+ dependencies = [
+- "bit-vec",
++ "bit-vec 0.9.1",
++]
++
++[[package]]
++name = "bit-set"
++version = "0.11.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c"
++dependencies = [
++ "bit-vec 0.10.2",
+ ]
+ 
+ [[package]]
+@@ -359,6 +391,12 @@ version = "0.9.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b71798fca2c1fe1086445a7258a4bc81e6e49dcd24c8d0dd9a1e57395b603f51"
+ 
++[[package]]
++name = "bit-vec"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
++
+ [[package]]
+ name = "bitflags"
+ version = "1.3.2"
+@@ -398,6 +436,15 @@ dependencies = [
+  "generic-array",
+ ]
+ 
++[[package]]
++name = "block-buffer"
++version = "0.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
++dependencies = [
++ "hybrid-array",
++]
++
+ [[package]]
+ name = "block2"
+ version = "0.5.1"
+@@ -528,6 +575,29 @@ dependencies = [
+  "pkg-config",
+ ]
+ 
++[[package]]
++name = "cairo-rs"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "62bf7f026ae17fe688938438ec1da2b69f69832f1428a17258f6ee9a7f6e1815"
++dependencies = [
++ "bitflags 2.13.2",
++ "cairo-sys-rs",
++ "glib",
++ "libc",
++]
++
++[[package]]
++name = "cairo-sys-rs"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee548131103ad8f698c6725669647b9c757b3b66992dd6a026037596417bee21"
++dependencies = [
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "calloop"
+ version = "0.13.0"
+@@ -579,6 +649,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "edd44d82755fb9210fb10d9daf8dd7e522da0efe1d5f263cffc5db07725663ff"
+ dependencies = [
+  "smallvec",
++ "target-lexicon",
+ ]
+ 
+ [[package]]
+@@ -760,6 +831,12 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "const-oid"
++version = "0.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
++
+ [[package]]
+ name = "constant_time_eq"
+ version = "0.6.2"
+@@ -995,6 +1072,38 @@ dependencies = [
+  "typenum",
+ ]
+ 
++[[package]]
++name = "crypto-common"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "cssparser"
++version = "0.38.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59"
++dependencies = [
++ "cssparser-macros",
++ "dtoa-short",
++ "itoa",
++ "phf",
++ "smallvec",
++]
++
++[[package]]
++name = "cssparser-macros"
++version = "0.7.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
++dependencies = [
++ "quote",
++ "syn 3.0.10",
++]
++
+ [[package]]
+ name = "csv"
+ version = "1.4.0"
+@@ -1215,6 +1324,27 @@ version = "0.5.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+ 
++[[package]]
++name = "derive_more"
++version = "2.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d751e9e49156b02b44f9c1815bcb94b984cdcc4396ecc32521c739452808b134"
++dependencies = [
++ "derive_more-impl",
++]
++
++[[package]]
++name = "derive_more-impl"
++version = "2.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "799a97264921d8623a957f6c3b9011f3b5492f557bbb7a5a19b7fa6d06ba8dcb"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "rustc_version",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "diff"
+ version = "0.1.13"
+@@ -1227,8 +1357,19 @@ version = "0.10.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+ dependencies = [
+- "block-buffer",
+- "crypto-common",
++ "block-buffer 0.10.4",
++ "crypto-common 0.1.7",
++]
++
++[[package]]
++name = "digest"
++version = "0.11.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
++dependencies = [
++ "block-buffer 0.12.3",
++ "const-oid",
++ "crypto-common 0.2.2",
+ ]
+ 
+ [[package]]
+@@ -1240,6 +1381,15 @@ dependencies = [
+  "dirs-sys",
+ ]
+ 
++[[package]]
++name = "dirs"
++version = "7.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
++dependencies = [
++ "dirs-sys",
++]
++
+ [[package]]
+ name = "dirs-sys"
+ version = "0.5.0"
+@@ -1299,6 +1449,21 @@ dependencies = [
+  "litrs",
+ ]
+ 
++[[package]]
++name = "dom_query"
++version = "0.30.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e6286eca0cd183d236fad42b846e59e925d6cba6e948173d0b2335531346c94"
++dependencies = [
++ "bit-set 0.11.1",
++ "cssparser",
++ "foldhash 0.2.0",
++ "html5ever",
++ "precomputed-hash",
++ "selectors",
++ "tendril",
++]
++
+ [[package]]
+ name = "downcast-rs"
+ version = "1.2.1"
+@@ -1311,6 +1476,27 @@ version = "0.1.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+ 
++[[package]]
++name = "dtoa"
++version = "1.0.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590"
++
++[[package]]
++name = "dtoa-short"
++version = "0.3.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87"
++dependencies = [
++ "dtoa",
++]
++
++[[package]]
++name = "dunce"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
++
+ [[package]]
+ name = "ecolor"
+ version = "0.38.0"
+@@ -1681,6 +1867,15 @@ dependencies = [
+  "syn 3.0.10",
+ ]
+ 
++[[package]]
++name = "field-offset"
++version = "0.3.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c"
++dependencies = [
++ "memoffset",
++]
++
+ [[package]]
+ name = "filetime"
+ version = "0.2.30"
+@@ -2081,6 +2276,91 @@ dependencies = [
+  "synstructure 0.13.2",
+ ]
+ 
++[[package]]
++name = "gdk"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "50b79a7fa8b0e9fe6c77118e48cc00a23eb41052c190434d9cda7746418efca6"
++dependencies = [
++ "cairo-rs",
++ "gdk-pixbuf",
++ "gdk-sys",
++ "gio",
++ "glib",
++ "libc",
++ "pango",
++]
++
++[[package]]
++name = "gdk-pixbuf"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aabb44971913eb9f7bf6747f6e88889386007d8ce8cfd1ca2735751b664e7079"
++dependencies = [
++ "gdk-pixbuf-sys",
++ "gio",
++ "glib",
++ "libc",
++]
++
++[[package]]
++name = "gdk-pixbuf-sys"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9d5209294ba3775f9b650bf78bfadeba4332089f2329b3e2f6ce0a4957a45bff"
++dependencies = [
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
++[[package]]
++name = "gdk-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "463ac2e2f204918dcaeb3c34810bd7fe94448d2b8d4fa13a5ab45a4fc3e88e50"
++dependencies = [
++ "cairo-sys-rs",
++ "gdk-pixbuf-sys",
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "pango-sys",
++ "pkg-config",
++ "system-deps 9.0.1",
++]
++
++[[package]]
++name = "gdkx11"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bad7a698a74652ddba8dc348f9933f6f209fbcf3ab318f2c1fd72c6b2fa99505"
++dependencies = [
++ "gdk",
++ "gdkx11-sys",
++ "gio",
++ "glib",
++ "libc",
++ "x11",
++]
++
++[[package]]
++name = "gdkx11-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a103facf2056ce28125a49501f98beb01d1e3c9477257a8e05cfc5d3d677709e"
++dependencies = [
++ "cairo-sys-rs",
++ "gdk-sys",
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++ "x11",
++]
++
+ [[package]]
+ name = "generator"
+ version = "0.8.11"
+@@ -2185,6 +2465,36 @@ dependencies = [
+  "windows 0.62.2",
+ ]
+ 
++[[package]]
++name = "gio"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "536990682bab3b8bf68a78d298ccae69702a114290b096edf2bec6eb2e4013b3"
++dependencies = [
++ "futures-channel",
++ "futures-core",
++ "futures-io",
++ "futures-util",
++ "gio-sys",
++ "glib",
++ "libc",
++ "pin-project-lite",
++ "smallvec",
++]
++
++[[package]]
++name = "gio-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b9c253490f9a475047f109bf6ccb68c407e9d186b7bfab01849188f4e669e669"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "gl_generator"
+ version = "0.14.0"
+@@ -2196,6 +2506,49 @@ dependencies = [
+  "xml-rs",
+ ]
+ 
++[[package]]
++name = "glib"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c9c4cbf1972a07741ae5ce9b23a582a90efc69745fc713f8b037b8d962f604da"
++dependencies = [
++ "bitflags 2.13.2",
++ "futures-channel",
++ "futures-core",
++ "futures-executor",
++ "futures-task",
++ "futures-util",
++ "gio-sys",
++ "glib-macros",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "memchr",
++ "smallvec",
++]
++
++[[package]]
++name = "glib-macros"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d4014e54e2049108c93cf278b64e89f490849402e09b455a25dfa2098cc35093"
++dependencies = [
++ "heck",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "glib-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8b01e8b94529c2698b98f765b887f1e001b76195c1e25d1139aa9336019e745d"
++dependencies = [
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "glifo"
+ version = "0.5.0"
+@@ -2282,6 +2635,17 @@ dependencies = [
+  "gl_generator",
+ ]
+ 
++[[package]]
++name = "gobject-sys"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07595c9ba696bd9819cb6a8df39f08078f3dd679508fe052dd558492c2053834"
++dependencies = [
++ "glib-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "gpu-allocator"
+ version = "0.28.0"
+@@ -2296,6 +2660,57 @@ dependencies = [
+  "windows 0.62.2",
+ ]
+ 
++[[package]]
++name = "gtk"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a86cafafc177054a1d555a0b302044d2b5f82e1c1e23d152a7ba252dc6bfced0"
++dependencies = [
++ "atk",
++ "cairo-rs",
++ "field-offset",
++ "futures-channel",
++ "gdk",
++ "gdk-pixbuf",
++ "gio",
++ "glib",
++ "gtk-sys",
++ "gtk3-macros",
++ "libc",
++ "pango",
++ "pkg-config",
++]
++
++[[package]]
++name = "gtk-sys"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a0e6f055c4a2ce6598b32373595b0c9985f1c7cc448afe4f09fee33fb738b488"
++dependencies = [
++ "atk-sys",
++ "cairo-sys-rs",
++ "gdk-pixbuf-sys",
++ "gdk-sys",
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "pango-sys",
++ "system-deps 9.0.1",
++]
++
++[[package]]
++name = "gtk3-macros"
++version = "0.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5fcce21fcb0c4c4fc48bab8d4eee5aacdb361f85d234756430e6e793bd3d95cf"
++dependencies = [
++ "proc-macro-crate",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
+ [[package]]
+ name = "guillotiere"
+ version = "0.7.0"
+@@ -2426,6 +2841,17 @@ version = "0.4.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+ 
++[[package]]
++name = "html5ever"
++version = "0.40.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "456a1a377e608e555d22ddab27ac0114bc7a7b4199078108e34c2aeae6c9b130"
++dependencies = [
++ "log",
++ "markup5ever",
++ "memchr",
++]
++
+ [[package]]
+ name = "http"
+ version = "1.6.0"
+@@ -2471,6 +2897,15 @@ version = "2.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "15cdd26707701c53297e2fa6afb323d55fbc1d0810c3aec078ae3ef0424c3c15"
+ 
++[[package]]
++name = "hybrid-array"
++version = "0.4.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
++dependencies = [
++ "typenum",
++]
++
+ [[package]]
+ name = "hyper"
+ version = "1.13.1"
+@@ -2754,6 +3189,29 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "javascriptcore-rs"
++version = "2.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7481d6ae0ba570cd25ac36481911395bb00715859d520da3444ad77c08762baa"
++dependencies = [
++ "bitflags 2.13.2",
++ "glib",
++ "javascriptcore-rs-sys",
++]
++
++[[package]]
++name = "javascriptcore-rs-sys"
++version = "2.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a6d0ad3598dd4db3a85224e1447764b62f3762c9298892474a2cf3ccd1cd11ff"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "jiff"
+ version = "1.1.1"
+@@ -3217,6 +3675,17 @@ version = "0.2.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
+ 
++[[package]]
++name = "markup5ever"
++version = "0.40.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0ab3dc68ac4a0f5719e560136778c1ee716e296030d75dbd4484e37e39e3a842"
++dependencies = [
++ "log",
++ "tendril",
++ "web_atoms",
++]
++
+ [[package]]
+ name = "matchers"
+ version = "0.2.0"
+@@ -3311,7 +3780,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "fd0dd362bf26c0ffdd143df6da66a25d287e196eff482f117771010b207ad163"
+ dependencies = [
+  "arrayvec",
+- "bit-set",
++ "bit-set 0.10.0",
+  "bitflags 2.13.2",
+  "cfg-if",
+  "cfg_aliases",
+@@ -3419,6 +3888,12 @@ dependencies = [
+  "rustdct",
+ ]
+ 
++[[package]]
++name = "new_debug_unreachable"
++version = "1.0.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
++
+ [[package]]
+ name = "nihav_codec_support"
+ version = "0.1.0"
+@@ -3595,6 +4070,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
+ dependencies = [
+  "objc2-encode",
++ "objc2-exception-helper",
+ ]
+ 
+ [[package]]
+@@ -3622,6 +4098,7 @@ dependencies = [
+  "bitflags 2.13.2",
+  "block2 0.6.2",
+  "objc2 0.6.5",
++ "objc2-core-foundation",
+  "objc2-core-graphics",
+  "objc2-foundation 0.3.2",
+  "objc2-uniform-type-identifiers 0.3.2",
+@@ -3754,6 +4231,15 @@ version = "4.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
+ 
++[[package]]
++name = "objc2-exception-helper"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a"
++dependencies = [
++ "cc",
++]
++
+ [[package]]
+ name = "objc2-foundation"
+ version = "0.2.2"
+@@ -3774,6 +4260,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
+ dependencies = [
+  "bitflags 2.13.2",
++ "block2 0.6.2",
+  "objc2 0.6.5",
+  "objc2-core-foundation",
+ ]
+@@ -3940,6 +4427,20 @@ dependencies = [
+  "objc2-foundation 0.2.2",
+ ]
+ 
++[[package]]
++name = "objc2-web-kit"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b2e5aaab980c433cf470df9d7af96a7b46a9d892d521a2cbbb2f8a4c16751e7f"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2 0.6.2",
++ "objc2 0.6.5",
++ "objc2-app-kit 0.3.2",
++ "objc2-core-foundation",
++ "objc2-foundation 0.3.2",
++]
++
+ [[package]]
+ name = "object"
+ version = "0.39.1"
+@@ -4088,6 +4589,29 @@ dependencies = [
+  "zopfli",
+ ]
+ 
++[[package]]
++name = "pango"
++version = "0.22.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b2022dbbd82e1c42bd950a6f1df9b98c796e725dce5ec275e03cbf9772e4efa"
++dependencies = [
++ "gio",
++ "glib",
++ "pango-sys",
++]
++
++[[package]]
++name = "pango-sys"
++version = "0.22.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dd6be7bdb6cde4c49703315c1818a14382ce500dce57179a8d05f1c5efe4955f"
++dependencies = [
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "parking"
+ version = "2.2.1"
+@@ -4218,6 +4742,59 @@ dependencies = [
+  "indexmap",
+ ]
+ 
++[[package]]
++name = "phf"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6"
++dependencies = [
++ "phf_macros",
++ "phf_shared",
++ "serde",
++]
++
++[[package]]
++name = "phf_codegen"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "41b585a510fb76fdebead6897982ef2a03a21d8e6cbcca904999742a4afc6ffe"
++dependencies = [
++ "phf_generator",
++ "phf_shared",
++]
++
++[[package]]
++name = "phf_generator"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100"
++dependencies = [
++ "fastrand",
++ "phf_shared",
++]
++
++[[package]]
++name = "phf_macros"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5fa8d0ca26d424d27630da600c6624696e7dec8bf7b3b492b383c5dc49e5e085"
++dependencies = [
++ "phf_generator",
++ "phf_shared",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "phf_shared"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
++dependencies = [
++ "siphasher",
++]
++
+ [[package]]
+ name = "pin-project"
+ version = "1.2.0"
+@@ -4353,6 +4930,12 @@ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+ 
++[[package]]
++name = "precomputed-hash"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
++
+ [[package]]
+ name = "presser"
+ version = "0.3.1"
+@@ -4904,7 +5487,7 @@ dependencies = [
+  "clap",
+  "clap_complete",
+  "cpal",
+- "dirs",
++ "dirs 6.0.0",
+  "egui",
+  "egui-wgpu",
+  "egui-winit",
+@@ -4926,7 +5509,9 @@ dependencies = [
+  "ruffle_render_wgpu",
+  "ruffle_video_external",
+  "ruffle_video_software",
++ "serde_json",
+  "sys-locale",
++ "tempfile",
+  "thiserror 2.0.21",
+  "tokio",
+  "toml_edit",
+@@ -4945,6 +5530,7 @@ dependencies = [
+  "windows-sys 0.61.2",
+  "winit",
+  "winresource",
++ "wry",
+ ]
+ 
+ [[package]]
+@@ -5111,7 +5697,7 @@ dependencies = [
+  "rayon",
+  "ruffle_core",
+  "serde",
+- "sha2",
++ "sha2 0.10.9",
+  "swf 0.5.0",
+  "walkdir",
+ ]
+@@ -5149,7 +5735,7 @@ dependencies = [
+  "ruffle_video_external",
+  "ruffle_video_software",
+  "serde",
+- "sha2",
++ "sha2 0.10.9",
+  "swfasm",
+  "tempfile",
+  "toml",
+@@ -5179,7 +5765,7 @@ dependencies = [
+  "ruffle_render",
+  "ruffle_video",
+  "ruffle_video_software",
+- "sha2",
++ "sha2 0.10.9",
+  "slotmap",
+  "swf 0.5.0",
+  "tempfile",
+@@ -5497,6 +6083,23 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "selectors"
++version = "0.41.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8322aebea94a6cc288ff884e8a49bdbceef60206c400c6c46d22e62fc4fd91a6"
++dependencies = [
++ "bitflags 2.13.2",
++ "cssparser",
++ "derive_more",
++ "log",
++ "new_debug_unreachable",
++ "precomputed-hash",
++ "rustc-hash 2.1.4",
++ "servo_arc",
++ "smallvec",
++]
++
+ [[package]]
+ name = "self_cell"
+ version = "1.3.0"
+@@ -5585,6 +6188,15 @@ dependencies = [
+  "serde_core",
+ ]
+ 
++[[package]]
++name = "servo_arc"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b4eceb519ec34d8290aaf6e46f435102f2bfa63f22b05a144fb16ab266d3b198"
++dependencies = [
++ "stable_deref_trait",
++]
++
+ [[package]]
+ name = "sha2"
+ version = "0.10.9"
+@@ -5593,7 +6205,18 @@ checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+ dependencies = [
+  "cfg-if",
+  "cpufeatures 0.2.17",
+- "digest",
++ "digest 0.10.7",
++]
++
++[[package]]
++name = "sha2"
++version = "0.11.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
++dependencies = [
++ "cfg-if",
++ "cpufeatures 0.3.1",
++ "digest 0.11.3",
+ ]
+ 
+ [[package]]
+@@ -5660,6 +6283,12 @@ dependencies = [
+  "time",
+ ]
+ 
++[[package]]
++name = "siphasher"
++version = "1.0.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
++
+ [[package]]
+ name = "skrifa"
+ version = "0.49.0"
+@@ -5749,6 +6378,32 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "soup3"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92d38b59ff6d302538efd337e15d04d61c5b909ec223c60ae4061d74605a962a"
++dependencies = [
++ "futures-channel",
++ "gio",
++ "glib",
++ "libc",
++ "soup3-sys",
++]
++
++[[package]]
++name = "soup3-sys"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "79d5d25225bb06f83b78ff8cc35973b56d45fcdd21af6ed6d2bbd67f5a6f9bea"
++dependencies = [
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "libc",
++ "system-deps 7.0.8",
++]
++
+ [[package]]
+ name = "spin"
+ version = "0.9.9"
+@@ -5804,6 +6459,30 @@ version = "0.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
+ 
++[[package]]
++name = "string_cache"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
++dependencies = [
++ "new_debug_unreachable",
++ "parking_lot",
++ "phf_shared",
++ "precomputed-hash",
++]
++
++[[package]]
++name = "string_cache_codegen"
++version = "0.11.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "928dcdf75e47626b3617a976ec205d9f057584c371c1f23b782129268d0e6edc"
++dependencies = [
++ "phf_generator",
++ "phf_shared",
++ "proc-macro2",
++ "quote",
++]
++
+ [[package]]
+ name = "strsim"
+ version = "0.11.1"
+@@ -6043,6 +6722,49 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "system-deps"
++version = "7.0.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "396a35feb67335377e0251fcbc1092fc85c484bd4e3a7a54319399da127796e7"
++dependencies = [
++ "cfg-expr",
++ "heck",
++ "pkg-config",
++ "toml",
++ "version-compare",
++]
++
++[[package]]
++name = "system-deps"
++version = "9.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "db551ad38aac61d5e0343e0eeeb0163be3115c4e23b6a025959570ee0c03c67d"
++dependencies = [
++ "cfg-expr",
++ "heck",
++ "pkg-config",
++ "toml",
++ "version-compare",
++]
++
++[[package]]
++name = "tao-macros"
++version = "0.1.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5f7eeb6d99155545da6150a1795945f16ac9c178deb2a5f2e74d776107bd5849"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "target-lexicon"
++version = "0.13.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
++
+ [[package]]
+ name = "temp-dir"
+ version = "0.2.0"
+@@ -6062,6 +6784,15 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "tendril"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08"
++dependencies = [
++ "new_debug_unreachable",
++]
++
+ [[package]]
+ name = "termcolor"
+ version = "1.4.1"
+@@ -6820,6 +7551,12 @@ dependencies = [
+  "rustversion",
+ ]
+ 
++[[package]]
++name = "version-compare"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0d4a1f349e2ec5ca1ec3dcaa1baae4dac542a45b9d7ea1778f88ab1ed96e48c9"
++
+ [[package]]
+ name = "version_check"
+ version = "0.9.5"
+@@ -7057,6 +7794,18 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "web_atoms"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7572660c8890448ba236b7376f27e389c6a7e1c70195622faced601f855c0ada"
++dependencies = [
++ "phf",
++ "phf_codegen",
++ "string_cache",
++ "string_cache_codegen",
++]
++
+ [[package]]
+ name = "webbrowser"
+ version = "1.2.8"
+@@ -7073,6 +7822,50 @@ dependencies = [
+  "web-sys",
+ ]
+ 
++[[package]]
++name = "webkit2gtk"
++version = "3.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "96c626604de3cf25b809e97bdb771509428fbfa6f0b9ed45ef2e8eacedeee3c8"
++dependencies = [
++ "bitflags 2.13.2",
++ "cairo-rs",
++ "gdk",
++ "gdk-sys",
++ "gio",
++ "gio-sys",
++ "glib",
++ "glib-sys",
++ "gobject-sys",
++ "gtk",
++ "gtk-sys",
++ "javascriptcore-rs",
++ "libc",
++ "once_cell",
++ "soup3",
++ "webkit2gtk-sys",
++]
++
++[[package]]
++name = "webkit2gtk-sys"
++version = "3.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "99707dd86d56ab2cc7a35b083220067d28f293194f349df3afc92427f230a95b"
++dependencies = [
++ "bitflags 2.13.2",
++ "cairo-sys-rs",
++ "gdk-sys",
++ "gio-sys",
++ "glib-sys",
++ "gobject-sys",
++ "gtk-sys",
++ "javascriptcore-rs-sys",
++ "libc",
++ "pkg-config",
++ "soup3-sys",
++ "system-deps 9.0.1",
++]
++
+ [[package]]
+ name = "webpki-root-certs"
+ version = "1.0.12"
+@@ -7082,6 +7875,40 @@ dependencies = [
+  "rustls-pki-types",
+ ]
+ 
++[[package]]
++name = "webview2-com"
++version = "0.39.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6"
++dependencies = [
++ "webview2-com-macros",
++ "webview2-com-sys",
++ "windows 0.62.2",
++ "windows-core 0.62.2",
++]
++
++[[package]]
++name = "webview2-com-macros"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "67a921c1b6914c367b2b823cd4cde6f96beec77d30a939c8199bb377cf9b9b54"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "webview2-com-sys"
++version = "0.39.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb"
++dependencies = [
++ "thiserror 2.0.21",
++ "windows 0.62.2",
++ "windows-core 0.62.2",
++]
++
+ [[package]]
+ name = "weezl"
+ version = "0.1.12"
+@@ -7125,8 +7952,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ad661da2ee99f208c30090b585284b2ab5b8bf2358ddf2d2215592808ec62f1a"
+ dependencies = [
+  "arrayvec",
+- "bit-set",
+- "bit-vec",
++ "bit-set 0.10.0",
++ "bit-vec 0.9.1",
+  "bitflags 2.13.2",
+  "bytemuck",
+  "cfg_aliases",
+@@ -7198,7 +8025,7 @@ dependencies = [
+  "android_system_properties",
+  "arrayvec",
+  "ash",
+- "bit-set",
++ "bit-set 0.10.0",
+  "bitflags 2.13.2",
+  "block2 0.6.2",
+  "bytemuck",
+@@ -7541,6 +8368,15 @@ dependencies = [
+  "windows-link",
+ ]
+ 
++[[package]]
++name = "windows-version"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e4060a1da109b9d0326b7262c8e12c84df67cc0dbc9e33cf49e01ccc2eb63631"
++dependencies = [
++ "windows-link",
++]
++
+ [[package]]
+ name = "windows_aarch64_gnullvm"
+ version = "0.42.2"
+@@ -7729,6 +8565,59 @@ dependencies = [
+  "wayland-protocols-wlr",
+ ]
+ 
++[[package]]
++name = "wry"
++version = "0.58.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a9fadb3ce0a4ec6f7acddf364af8bbf14f5a1e532e5d5eed3b8141cdd3b3a774"
++dependencies = [
++ "base64 0.23.1",
++ "block2 0.6.2",
++ "cookie",
++ "crossbeam-channel",
++ "dirs 7.0.0",
++ "dom_query",
++ "dpi",
++ "dunce",
++ "gdkx11",
++ "gtk",
++ "http",
++ "javascriptcore-rs",
++ "jni 0.21.1",
++ "libc",
++ "ndk",
++ "objc2 0.6.5",
++ "objc2-app-kit 0.3.2",
++ "objc2-core-foundation",
++ "objc2-foundation 0.3.2",
++ "objc2-ui-kit 0.3.2",
++ "objc2-web-kit",
++ "percent-encoding",
++ "raw-window-handle",
++ "sha2 0.11.3",
++ "soup3",
++ "tao-macros",
++ "thiserror 2.0.21",
++ "url",
++ "webkit2gtk",
++ "webkit2gtk-sys",
++ "webview2-com",
++ "windows 0.62.2",
++ "windows-core 0.62.2",
++ "windows-version",
++ "x11-dl",
++]
++
++[[package]]
++name = "x11"
++version = "2.21.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "502da5464ccd04011667b11c435cb992822c2c0dbde1770c988480d312a0db2e"
++dependencies = [
++ "libc",
++ "pkg-config",
++]
++
+ [[package]]
+ name = "x11-dl"
+ version = "2.21.0"
+diff --git a/desktop/Cargo.toml b/desktop/Cargo.toml
+index d47c045f..15533ec5 100644
+--- a/desktop/Cargo.toml
++++ b/desktop/Cargo.toml
+@@ -32,6 +32,8 @@ tracing = { workspace = true }
+ tracing-subscriber = { workspace = true }
+ tracing-appender = "0.2.5"
+ winit = "0.30.13"
++wry = { version = "0.58.2", optional = true }
++serde_json = { workspace = true, optional = true }
+ webbrowser = "1.2.4"
+ url = { workspace = true }
+ dirs = "6.0"
+@@ -67,6 +69,9 @@ ashpd = { version = "0.14.0", features = ["settings", "game_mode"] }
+ [target.'cfg(windows)'.dependencies]
+ windows-sys = { version = "0.61.2", features = ["Win32_System_Console", "Win32_Storage_FileSystem"] }
+ 
++[dev-dependencies]
++tempfile = { workspace = true }
++
+ [build-dependencies]
+ vergen = { version = "10.0.3", features = ["build", "cargo"] }
+ vergen-gitcl = { version = "10.0.3" }
+@@ -83,6 +88,8 @@ InternalName = "ruffle_desktop"
+ OriginalFilename = "ruffle.exe"
+ 
+ [features]
++# Draws the chat of the game in a web view. Windows and Mac only: on Linux, it would need WebKitGTK and X11.
++web_chat = ["dep:wry", "dep:serde_json"]
+ default = ["software_video", "external_video", "lzma", "fontconfig", "freetype"]
+ shell-completions = ["dep:clap_complete"]
+ jpegxr = ["ruffle_core/jpegxr"]
+diff --git a/desktop/src/app.rs b/desktop/src/app.rs
+index a8bcdf4a..b7c6b473 100644
+--- a/desktop/src/app.rs
++++ b/desktop/src/app.rs
+@@ -6,6 +6,7 @@ use crate::util::{
+     get_screen_size, gilrs_button_to_gamepad_button, winit_input_to_ruffle_key_descriptor,
+     winit_to_ruffle_text_control,
+ };
++use crate::web_chat::{Outcome, WebChat};
+ use anyhow::Error;
+ use gilrs::{Event, EventType, Gilrs};
+ use ruffle_core::FloatDuration;
+@@ -49,6 +50,7 @@ struct MainWindow {
+     time: Instant,
+     next_frame_time: Option<Instant>,
+     event_loop_proxy: EventLoopProxy<RuffleEvent>,
++    web_chat: WebChat,
+ }
+ 
+ impl MainWindow {
+@@ -82,14 +84,10 @@ impl MainWindow {
+                 // on Wayland it always returns `None`.)
+                 self.minimized = size.width == 0 && size.height == 0;
+ 
+-                if let Some(mut player) = self.player.get() {
+-                    let viewport_scale_factor = self.gui.window().scale_factor();
+-                    player.set_viewport_dimensions(ViewportDimensions {
+-                        width: size.width,
+-                        height: size.height.saturating_sub(self.gui.height_offset() as u32),
+-                        scale_factor: viewport_scale_factor,
+-                    });
++                if !self.minimized {
++                    self.web_chat.resize();
+                 }
++                self.place_movie(size);
+                 self.gui.window().request_redraw();
+                 if matches!(self.loaded, LoadingState::WaitingForResize) {
+                     self.loaded = LoadingState::Loaded;
+@@ -142,6 +140,12 @@ impl MainWindow {
+                     return;
+                 }
+ 
++                if state == ElementState::Pressed && self.web_chat.release_focus() {
++                    // The movie did not see the keys pressed in the web chat.
++                    let modifiers = self.modifiers.state();
++                    self.send_modifiers(true, modifiers.shift_key(), modifiers.control_key());
++                }
++
+                 use ruffle_core::events::MouseButton as RuffleMouseButton;
+                 use winit::event::MouseButton;
+                 let (x, y) = self.gui.window_to_movie_position(self.mouse_pos);
+@@ -239,6 +243,9 @@ impl MainWindow {
+                                 code: control_code,
+                             });
+                         } else if let Some(text) = event.text {
++                            if !self.modifiers.state().control_key() {
++                                self.web_chat.typed(&text);
++                            }
+                             for codepoint in text.chars() {
+                                 self.handle_player_event(PlayerEvent::TextInput { codepoint });
+                             }
+@@ -263,6 +270,64 @@ impl MainWindow {
+         }
+     }
+ 
++    /// Next to the web chat if it is open, in the whole window otherwise.
++    fn place_movie(&mut self, size: PhysicalSize<u32>) {
++        let (x, width) = self.web_chat.movie_area(size.width);
++        self.gui.movie_area = Some((x, width));
++        if let Some(mut player) = self.player.get() {
++            player.set_viewport_dimensions(ViewportDimensions {
++                width,
++                height: size.height.saturating_sub(self.gui.height_offset() as u32),
++                scale_factor: self.gui.window().scale_factor(),
++            });
++        }
++    }
++
++    fn on_web_chat_message(&mut self, message: &str) {
++        match self.web_chat.on_message(message) {
++            Outcome::Nothing => {}
++            Outcome::Moved => {
++                self.place_movie(self.gui.window().inner_size());
++                self.gui.window().request_redraw();
++            }
++            // The keys held at that time are released in the web chat: the movie would keep them.
++            Outcome::Focused => self.send_modifiers(false, true, true),
++            // The movie opens a menu under the mouse, which is over the chat.
++            Outcome::Mouse { x, y } => {
++                self.handle_player_event(PlayerEvent::MouseMove { x, y });
++            }
++            Outcome::Paste => {
++                let text = self
++                    .player
++                    .get()
++                    .map(|mut player| player.ui_mut().clipboard_content());
++                self.web_chat.paste(text.unwrap_or_default());
++            }
++        }
++    }
++
++    fn send_modifiers(&mut self, is_down: bool, shift: bool, control: bool) {
++        use ruffle_core::events::{KeyDescriptor, KeyLocation, LogicalKey, NamedKey, PhysicalKey};
++        for (is_concerned, physical_key, named_key) in [
++            (shift, PhysicalKey::ShiftLeft, NamedKey::Shift),
++            (control, PhysicalKey::ControlLeft, NamedKey::Control),
++        ] {
++            if !is_concerned {
++                continue;
++            }
++            let key = KeyDescriptor {
++                physical_key,
++                logical_key: LogicalKey::Named(named_key),
++                key_location: KeyLocation::Left,
++            };
++            self.handle_player_event(if is_down {
++                PlayerEvent::KeyDown { key }
++            } else {
++                PlayerEvent::KeyUp { key }
++            });
++        }
++    }
++
+     fn on_metadata(&mut self, swf_header: HeaderExt) {
+         let height_offset = if self.gui.window().fullscreen().is_some() || self.no_gui {
+             0.0
+@@ -532,6 +597,12 @@ impl ApplicationHandler<RuffleEvent> for App {
+             let window = Arc::new(window);
+             let font_database = self.font_database.clone();
+ 
++            let web_chat = WebChat::new(
++                window.clone(),
++                event_loop_proxy.clone(),
++                &preferences.cli.cache_directory,
++            );
++
+             let mut gui = GuiController::new(
+                 window.clone(),
+                 event_loop_proxy.clone(),
+@@ -591,6 +662,7 @@ impl ApplicationHandler<RuffleEvent> for App {
+                 time: Instant::now(),
+                 next_frame_time: None,
+                 event_loop_proxy,
++                web_chat,
+             });
+         }
+     }
+@@ -697,6 +769,16 @@ impl ApplicationHandler<RuffleEvent> for App {
+                 }
+             }
+ 
++            (Some(main_window), RuffleEvent::WebChatSend(body)) => main_window.web_chat.send(body),
++
++            (Some(main_window), RuffleEvent::WebChatReceive(reply)) => {
++                main_window.web_chat.receive(reply)
++            }
++
++            (Some(main_window), RuffleEvent::WebChatMessage(message)) => {
++                main_window.on_web_chat_message(&message)
++            }
++
+             (_, RuffleEvent::ExitRequested) => {
+                 event_loop.exit();
+             }
+diff --git a/desktop/src/backends/navigator.rs b/desktop/src/backends/navigator.rs
+index 894d81f5..35217a71 100644
+--- a/desktop/src/backends/navigator.rs
++++ b/desktop/src/backends/navigator.rs
+@@ -1,5 +1,6 @@
+ use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+ use ruffle_common::url_ext::UrlExt;
++use ruffle_core::backend::navigator::OwnedFuture;
+ use ruffle_frontend_utils::backends::navigator::NavigatorInterface;
+ use ruffle_frontend_utils::content::ContentDescriptor;
+ use std::fs::File;
+@@ -186,6 +187,24 @@ impl NavigatorInterface for DesktopNavigatorInterface {
+         })
+     }
+ 
++    fn answer(&self, url: &Url, body: &[u8]) -> Option<OwnedFuture<Vec<u8>, io::Error>> {
++        let event_loop = self.event_loop.lock().expect("Non-poisoned event loop");
++        if url.path().ends_with("/chat-panel/send") {
++            let body = String::from_utf8_lossy(body).into_owned();
++            let _ = event_loop.send_event(RuffleEvent::WebChatSend(body));
++            return Some(Box::pin(async { Ok(b"done=1".to_vec()) }));
++        }
++        if url.path().ends_with("/chat-panel/receive") {
++            let (reply, gesture) = oneshot::channel();
++            let _ = event_loop.send_event(RuffleEvent::WebChatReceive(reply));
++            return Some(Box::pin(async move {
++                let gesture = gesture.await;
++                gesture.map(String::into_bytes).map_err(io::Error::other)
++            }));
++        }
++        None
++    }
++
+     async fn confirm_socket(&self, host: &str, port: u16) -> bool {
+         let (notifier, receiver) = oneshot::channel();
+         let _ = self
+diff --git a/desktop/src/custom_event.rs b/desktop/src/custom_event.rs
+index 9e739a20..bccb75ef 100644
+--- a/desktop/src/custom_event.rs
++++ b/desktop/src/custom_event.rs
+@@ -48,4 +48,14 @@ pub enum RuffleEvent {
+ 
+     /// Export Ruffle Bundle from currently playing content and open save dialog.
+     ExportBundle,
++
++    /// The movie sends events to the web chat.
++    WebChatSend(String),
++
++    /// The movie waits for the next gesture made in the web chat.
++    WebChatReceive(tokio::sync::oneshot::Sender<String>),
++
++    /// The page of the web chat talks to us.
++    #[cfg_attr(not(feature = "web_chat"), expect(dead_code))]
++    WebChatMessage(String),
+ }
+diff --git a/desktop/src/gui/controller.rs b/desktop/src/gui/controller.rs
+index c9cefab4..eb0919f9 100644
+--- a/desktop/src/gui/controller.rs
++++ b/desktop/src/gui/controller.rs
+@@ -47,6 +47,8 @@ pub struct GuiController {
+     size: PhysicalSize<u32>,
+     /// If this is set, we should not render the main menu.
+     no_gui: bool,
++    /// Left edge and width of the movie, next to the web chat.
++    pub movie_area: Option<(u32, u32)>,
+     theme_controller: ThemeController,
+     #[cfg(feature = "tracy_images")]
+     tracy_frame_captures: crate::tracy::FrameCapturesHolder,
+@@ -181,6 +183,7 @@ impl GuiController {
+             movie_view_renderer,
+             size,
+             no_gui,
++            movie_area: None,
+             theme_controller,
+             #[cfg(feature = "tracy_images")]
+             tracy_frame_captures,
+@@ -305,7 +308,7 @@ impl GuiController {
+     }
+ 
+     pub fn window_to_movie_position(&self, position: PhysicalPosition<f64>) -> (f64, f64) {
+-        let x = position.x;
++        let x = position.x - self.movie_area.map_or(0.0, |(x, _)| f64::from(x));
+         let y = position.y - self.height_offset();
+         (x, y)
+     }
+@@ -480,7 +483,12 @@ impl GuiController {
+                 .forget_lifetime();
+ 
+             if let Some(movie_view) = movie_view {
++                let (x, width) = self.movie_area.unwrap_or((0, self.size.width));
++                let width = width.min(self.size.width.saturating_sub(x)).max(1);
++                let height = self.size.height as f32;
++                render_pass.set_viewport(x as f32, 0.0, width as f32, height, 0.0, 1.0);
+                 movie_view.render(&self.movie_view_renderer, &mut render_pass);
++                render_pass.set_viewport(0.0, 0.0, self.size.width as f32, height, 0.0, 1.0);
+             }
+ 
+             self.egui_renderer
+diff --git a/desktop/src/main.rs b/desktop/src/main.rs
+index 2265dc24..26d8a108 100644
+--- a/desktop/src/main.rs
++++ b/desktop/src/main.rs
+@@ -18,6 +18,11 @@ mod preferences;
+ #[cfg(feature = "tracy")]
+ mod tracy;
+ mod util;
++#[cfg(feature = "web_chat")]
++mod web_chat;
++#[cfg(not(feature = "web_chat"))]
++#[path = "web_chat/none.rs"]
++mod web_chat;
+ #[cfg(windows)]
+ mod windows;
+ 
+diff --git a/desktop/src/player.rs b/desktop/src/player.rs
+index 2d0e737a..1e58ef07 100644
+--- a/desktop/src/player.rs
++++ b/desktop/src/player.rs
+@@ -60,7 +60,11 @@ impl From<&GlobalPreferences> for LaunchOptions {
+     fn from(value: &GlobalPreferences) -> Self {
+         Self {
+             player: PlayerOptions {
+-                parameters: value.cli.parameters().collect(),
++                parameters: value
++                    .cli
++                    .parameters()
++                    .chain(crate::web_chat::parameter())
++                    .collect(),
+                 max_execution_duration: value.cli.max_execution_duration,
+                 base: value.cli.base.clone(),
+                 quality: value.cli.quality,
+diff --git a/desktop/src/web_chat.rs b/desktop/src/web_chat.rs
+new file mode 100644
+index 00000000..74cf67fa
+--- /dev/null
++++ b/desktop/src/web_chat.rs
+@@ -0,0 +1,343 @@
++//! The chat of the widescreen display, drawn by a web view next to the movie.
++//!
++//! The movie posts what it wants to show to `chat-panel/send` and asks `chat-panel/receive` for the next gesture of the
++//! player. [`DesktopNavigatorInterface`](crate::backends::DesktopNavigatorInterface) answers both without any network. The
++//! page, which is in the `chat` folder next to the program, decides where it goes in the window. If that folder or the web
++//! view of the system is missing, the movie draws its chat itself.
++
++use crate::custom_event::RuffleEvent;
++use std::borrow::Cow;
++use std::path::{Path, PathBuf};
++use std::sync::Arc;
++use tokio::sync::oneshot;
++use winit::event_loop::EventLoopProxy;
++use winit::window::Window;
++use wry::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
++use wry::http::{Response, StatusCode};
++use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder};
++
++const SCHEME: &str = "chat";
++const STOP: &str = "action=stop";
++/// Only what the page itself needs: the messages of other players never load anything.
++const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'";
++/// Distance between the menus of the movie and the chat.
++const MENU_MARGIN: f64 = 4.0;
++
++/// What the window has to do after a message of the page.
++pub enum Outcome {
++    Nothing,
++    /// The movie has to leave another place for the chat.
++    Moved,
++    /// The chat has the keyboard.
++    Focused,
++    /// The mouse goes there for the movie, in its own coordinates.
++    Mouse {
++        x: f64,
++        y: f64,
++    },
++    /// The page wants the text of the clipboard.
++    Paste,
++}
++
++pub struct WebChat {
++    window: Arc<Window>,
++    event_loop: EventLoopProxy<RuffleEvent>,
++    data_directory: PathBuf,
++    view: Option<WebView>,
++    is_ready: bool,
++    has_failed: bool,
++    is_focused: bool,
++    /// Events of the movie waiting for the page.
++    events: Vec<String>,
++    /// The request of the movie for the next gesture, and its number for the page.
++    request: Option<(u32, oneshot::Sender<String>)>,
++    last_request: u32,
++    /// In physical pixels, 0 if the chat is not shown.
++    width: u32,
++    is_on_right: bool,
++}
++
++fn page_directory() -> Option<PathBuf> {
++    let program = std::env::current_exe().ok()?.canonicalize().ok()?;
++    let directory = program.parent()?;
++    [directory.join("chat"), directory.join("../Resources/chat")]
++        .into_iter()
++        .find(|directory| directory.join("index.html").is_file())
++}
++
++/// Tells the movie that its chat can be drawn here.
++pub fn parameter() -> Option<(String, String)> {
++    (page_directory().is_some() && wry::webview_version().is_ok())
++        .then(|| ("webChat".to_string(), "true".to_string()))
++}
++
++impl WebChat {
++    pub fn new(
++        window: Arc<Window>,
++        event_loop: EventLoopProxy<RuffleEvent>,
++        cache_directory: &Path,
++    ) -> Self {
++        Self {
++            window,
++            event_loop,
++            data_directory: cache_directory.join("chat"),
++            view: None,
++            is_ready: false,
++            has_failed: false,
++            is_focused: false,
++            events: Vec::new(),
++            request: None,
++            last_request: 0,
++            width: 0,
++            is_on_right: false,
++        }
++    }
++
++    pub fn send(&mut self, body: String) {
++        if self.is_ready {
++            self.run("hostSend", &[body.into()]);
++            return;
++        }
++        let has = |name: &str, value: &str| {
++            url::form_urlencoded::parse(body.as_bytes()).any(|(other, other_value)| {
++                other.trim_end_matches(|c: char| c.is_ascii_digit()) == name && other_value == value
++            })
++        };
++        // A new bar of the game: the page never has to know the previous one.
++        if has("action", "start") {
++            self.events.clear();
++        }
++        // A web view takes memory: it opens with the first widescreen display.
++        let is_wanted = has("wanted", "1");
++        self.events.push(body);
++        if is_wanted && self.view.is_none() && !self.has_failed {
++            self.view = self
++                .open()
++                .inspect_err(|error| tracing::error!("Unable to open the web chat: {error}"))
++                .ok();
++            self.has_failed = self.view.is_none();
++        }
++    }
++
++    pub fn receive(&mut self, reply: oneshot::Sender<String>) {
++        if let Some((_, previous)) = self.request.take() {
++            let _ = previous.send(STOP.to_string());
++        }
++        self.last_request += 1;
++        self.request = Some((self.last_request, reply));
++        if self.is_ready {
++            self.run("hostReceive", &[self.last_request.into()]);
++        }
++    }
++
++    pub fn resize(&mut self) {
++        if self.is_ready {
++            let size = self
++                .window
++                .inner_size()
++                .to_logical::<f64>(self.window.scale_factor());
++            self.run("hostResize", &[size.width.into(), size.height.into()]);
++        }
++        self.place();
++    }
++
++    /// The player types while the movie has the keyboard: it may be the start of a message.
++    pub fn typed(&self, text: &str) {
++        if self.is_ready && self.width > 0 && !text.contains(char::is_control) {
++            self.run("hostTyped", &[text.into()]);
++        }
++    }
++
++    pub fn paste(&self, text: String) {
++        self.run("hostPaste", &[text.into()]);
++    }
++
++    pub fn on_message(&mut self, message: &str) -> Outcome {
++        let (name, value) = message.split_once(' ').unwrap_or((message, ""));
++        match name {
++            "ready" => {
++                self.is_ready = true;
++                self.resize();
++                for body in std::mem::take(&mut self.events) {
++                    self.run("hostSend", &[body.into()]);
++                }
++                if let Some((number, _)) = &self.request {
++                    self.run("hostReceive", &[(*number).into()]);
++                }
++            }
++            "gesture" => {
++                if let Some((number, gesture)) = value.split_once(' ')
++                    && let Some((_, reply)) = self
++                        .request
++                        .take_if(|(current, _)| Ok(*current) == number.parse())
++                {
++                    let _ = reply.send(gesture.to_string());
++                }
++            }
++            "layout" => {
++                let (width, is_on_right) = value.split_once(' ').unwrap_or_default();
++                let width = width.parse::<f64>().unwrap_or_default() * self.window.scale_factor();
++                self.width = width.round() as u32;
++                self.is_on_right = is_on_right == "1";
++                self.place();
++                return Outcome::Moved;
++            }
++            "takeFocus" => {
++                if let Some(view) = &self.view {
++                    let _ = view.focus();
++                }
++            }
++            "focused" => {
++                self.is_focused = true;
++                return Outcome::Focused;
++            }
++            "focusGame" => {
++                self.release_focus();
++            }
++            "mouse" => {
++                let (_, movie_width) = self.movie_area(self.window.inner_size().width);
++                return Outcome::Mouse {
++                    x: if self.is_on_right {
++                        f64::from(movie_width) - MENU_MARGIN
++                    } else {
++                        MENU_MARGIN
++                    },
++                    y: value.parse::<f64>().unwrap_or_default() * self.window.scale_factor(),
++                };
++            }
++            "paste" => return Outcome::Paste,
++            _ => tracing::warn!("Unknown message of the web chat: {name}"),
++        }
++        Outcome::Nothing
++    }
++
++    /// Gives the keyboard back to the movie. Returns whether the chat had it.
++    pub fn release_focus(&mut self) -> bool {
++        if let Some(view) = &self.view
++            && self.is_focused
++        {
++            let _ = view.focus_parent();
++        }
++        std::mem::take(&mut self.is_focused)
++    }
++
++    /// Left edge and width of the movie in the window.
++    pub fn movie_area(&self, width: u32) -> (u32, u32) {
++        let movie_width = width.saturating_sub(self.width).max(1);
++        (if self.is_on_right { 0 } else { self.width }, movie_width)
++    }
++
++    fn run(&self, function: &str, arguments: &[serde_json::Value]) {
++        if let Some(view) = &self.view {
++            let arguments: Vec<_> = arguments.iter().map(ToString::to_string).collect();
++            let script = format!("{function}({})", arguments.join(","));
++            if let Err(error) = view.evaluate_script(&script) {
++                tracing::error!("The web chat does not answer: {error}");
++            }
++        }
++    }
++
++    fn place(&self) {
++        let Some(view) = &self.view else { return };
++        let _ = view.set_visible(self.width > 0);
++        if self.width == 0 {
++            return;
++        }
++        let size = self.window.inner_size();
++        let x = if self.is_on_right {
++            size.width.saturating_sub(self.width)
++        } else {
++            0
++        };
++        let _ = view.set_bounds(Rect {
++            position: PhysicalPosition::new(x, 0).into(),
++            size: PhysicalSize::new(self.width, size.height).into(),
++        });
++    }
++
++    fn open(&self) -> anyhow::Result<WebView> {
++        let directory = page_directory().ok_or_else(|| anyhow::anyhow!("no page"))?;
++        let event_loop = self.event_loop.clone();
++        let mut context = WebContext::new(Some(self.data_directory.clone()));
++        let builder = WebViewBuilder::new_with_web_context(&mut context)
++            .with_custom_protocol(SCHEME.into(), move |_, request| {
++                serve(&directory, request.uri().path())
++            })
++            .with_url(format!("{SCHEME}://localhost/index.html"))
++            .with_ipc_handler(move |request| {
++                let _ = event_loop.send_event(RuffleEvent::WebChatMessage(request.into_body()));
++            })
++            // Nothing else than the page, whatever is dropped on it or typed.
++            .with_navigation_handler(|url| {
++                url.starts_with("chat://localhost/") || url.starts_with("http://chat.localhost/")
++            })
++            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
++            .with_devtools(false)
++            .with_focused(false)
++            .with_accept_first_mouse(true)
++            .with_visible(false)
++            // The page gives the real place once it is loaded.
++            .with_bounds(Rect {
++                position: PhysicalPosition::new(0, 0).into(),
++                size: LogicalSize::new(330, 100).into(),
++            });
++        #[cfg(windows)]
++        let builder = {
++            use wry::WebViewBuilderExtWindows;
++            builder.with_browser_accelerator_keys(false)
++        };
++        Ok(builder.build_as_child(&self.window)?)
++    }
++}
++
++fn serve(directory: &Path, path: &str) -> Response<Cow<'static, [u8]>> {
++    let name = path.trim_start_matches('/');
++    let kind = match name.rsplit_once('.') {
++        Some((_, "html")) => "text/html; charset=utf-8",
++        Some((_, "js")) => "text/javascript; charset=utf-8",
++        Some((_, "css")) => "text/css; charset=utf-8",
++        _ => "",
++    };
++    let is_allowed = !kind.is_empty() && !name.contains(['/', '\\', ':', '%']);
++    let file = is_allowed
++        .then(|| std::fs::read(directory.join(name)).ok())
++        .flatten();
++    let status = if file.is_some() {
++        StatusCode::OK
++    } else {
++        StatusCode::NOT_FOUND
++    };
++    let mut response = Response::new(Cow::Owned(file.unwrap_or_default()));
++    *response.status_mut() = status;
++    let headers = response.headers_mut();
++    headers.insert("Content-Type", wry::http::HeaderValue::from_static(kind));
++    headers.insert(
++        "Content-Security-Policy",
++        wry::http::HeaderValue::from_static(POLICY),
++    );
++    response
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn serves_only_the_files_of_the_page() {
++        let directory = tempfile::tempdir().expect("temporary directory");
++        let page = directory.path().join("chat");
++        std::fs::create_dir(&page).expect("page directory");
++        std::fs::write(page.join("index.html"), "page").expect("page");
++        std::fs::write(directory.path().join("secret.html"), "secret").expect("secret");
++        assert_eq!(serve(&page, "/index.html").body().as_ref(), b"page");
++        for path in [
++            "/",
++            "/other.html",
++            "/../secret.html",
++            "/..%2fsecret.html",
++            "/index.txt",
++        ] {
++            assert_eq!(serve(&page, path).status(), StatusCode::NOT_FOUND, "{path}");
++        }
++    }
++}
+diff --git a/desktop/src/web_chat/none.rs b/desktop/src/web_chat/none.rs
+new file mode 100644
+index 00000000..ca3e7e02
+--- /dev/null
++++ b/desktop/src/web_chat/none.rs
+@@ -0,0 +1,54 @@
++//! Without a web view, the game draws its chat itself.
++
++#![expect(clippy::needless_pass_by_ref_mut)]
++
++use std::path::Path;
++use std::sync::Arc;
++use tokio::sync::oneshot;
++use winit::event_loop::EventLoopProxy;
++use winit::window::Window;
++
++use crate::custom_event::RuffleEvent;
++
++#[expect(dead_code)]
++pub enum Outcome {
++    Nothing,
++    Moved,
++    Focused,
++    Mouse { x: f64, y: f64 },
++    Paste,
++}
++
++pub struct WebChat;
++
++pub fn parameter() -> Option<(String, String)> {
++    None
++}
++
++impl WebChat {
++    pub fn new(_: Arc<Window>, _: EventLoopProxy<RuffleEvent>, _: &Path) -> Self {
++        Self
++    }
++
++    pub fn send(&mut self, _: String) {}
++
++    pub fn receive(&mut self, _: oneshot::Sender<String>) {}
++
++    pub fn resize(&mut self) {}
++
++    pub fn on_message(&mut self, _: &str) -> Outcome {
++        Outcome::Nothing
++    }
++
++    pub fn release_focus(&mut self) -> bool {
++        false
++    }
++
++    pub fn typed(&self, _: &str) {}
++
++    pub fn paste(&self, _: String) {}
++
++    pub fn movie_area(&self, width: u32) -> (u32, u32) {
++        (0, width)
++    }
++}
+diff --git a/frontend-utils/src/backends/navigator.rs b/frontend-utils/src/backends/navigator.rs
+index 798dfe58..5cbf9661 100644
+--- a/frontend-utils/src/backends/navigator.rs
++++ b/frontend-utils/src/backends/navigator.rs
+@@ -37,6 +37,11 @@ pub trait NavigatorInterface: Clone + Send + 'static {
+         host: &str,
+         port: u16,
+     ) -> impl std::future::Future<Output = bool> + Send;
++
++    /// Answers a request of the movie without any network.
++    fn answer(&self, _url: &Url, _body: &[u8]) -> Option<OwnedFuture<Vec<u8>, io::Error>> {
++        None
++    }
+ }
+ 
+ pub trait FutureSpawner<Err> {
+@@ -194,6 +199,23 @@ impl<F: FutureSpawner<Error> + 'static, I: NavigatorInterface> NavigatorBackend
+             }
+         };
+ 
++        let body = request.body().as_ref().map(|(body, _)| body.as_slice());
++        if let Some(answer) = self
++            .interface
++            .answer(&processed_url, body.unwrap_or_default())
++        {
++            return Box::pin(async move {
++                let response: Box<dyn SuccessResponse> = Box::new(Response {
++                    url: processed_url.to_string(),
++                    response_body: ResponseBody::File(answer.await),
++                    text_encoding: None,
++                    status: 200,
++                    redirected: false,
++                });
++                Ok(response)
++            });
++        }
++
+         let client = self.client.clone();
+ 
+         match processed_url.scheme() {
