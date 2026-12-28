@@ -25,7 +25,8 @@ import java.util.Map;
  *  - GET /game/client.tar     tous les fichiers de game/files.txt, assemblés à la volée depuis client/
  *  - GET /dofus/...           relayé vers le port HTTP du serveur, pour le lang
  *  - WebSocket /ws/login      relayé en TCP vers le port de connexion
- *  - WebSocket /ws/game       relayé en TCP vers le port de jeu
+ *  - WebSocket /ws/game/<port>  relayé en TCP vers ce port de jeu, s'il est dans les réglages
+ *  - WebSocket /ws/game       relayé vers le premier port de jeu, pour les versions de bureau plus anciennes
  *
  * Seules ces destinations sont joignables. Réglages par variables d'environnement, décrites dans le README.
  * Lancement : java web.WebServer <dossier>
@@ -56,7 +57,7 @@ public final class WebServer {
         WebServer server = new WebServer(Path.of(args.length > 0 ? args[0] : "."), settings);
         try (ServerSocket listener = new ServerSocket(settings.port(), 50, InetAddress.getByName(settings.bindAddress()))) {
             Log.log("Ready on port " + settings.port() + ". Emu129 server: " + settings.emuHost() + " (login "
-                    + settings.loginPort() + ", game " + settings.gamePort() + ", http " + settings.httpPort()
+                    + settings.loginPort() + ", game " + settings.gameServers() + ", http " + settings.httpPort()
                     + "), announced game address: " + settings.gameAddress());
             server.serve(listener);
         }
@@ -110,8 +111,8 @@ public final class WebServer {
     }
 
     private void settingsScript(OutputStream out) throws IOException {
-        byte[] b = ("window.settings = { gameAddress: \"" + settings.gameAddress() + "\", gamePort: "
-                + settings.gamePort() + ", version: \"" + files.version() + "\" };\n").getBytes(StandardCharsets.UTF_8);
+        byte[] b = ("window.settings = { gameAddress: \"" + settings.gameAddress() + "\", gamePorts: "
+                + settings.gamePorts() + ", version: \"" + files.version() + "\" };\n").getBytes(StandardCharsets.UTF_8);
         Http.header(out, 200, "text/javascript; charset=utf-8", b.length);
         out.write(b);
         out.flush();

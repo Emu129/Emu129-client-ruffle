@@ -15,12 +15,15 @@
 <div id="game"></div>
 <script src="settings.js"></script>
 <script>
-  // Le client se connecte en TCP à 127.0.0.1:450 (config.xml), puis au serveur de jeu, à l'adresse que
-  // le serveur annonce. Ruffle n'a pas de TCP : le programme qui sert cette page relaie les deux.
+  // Le client se connecte en TCP à 127.0.0.1:450 (config.xml), puis au serveur de jeu choisi, à l'adresse que
+  // le serveur annonce. Ruffle n'a pas de TCP : le programme qui sert cette page relaie
+  // la connexion et chaque serveur de jeu.
   const ws = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/";
   const socketProxies = [{ host: "127.0.0.1", port: 450, proxyUrl: ws + "login" }];
   for (const host of new Set(["127.0.0.1", "localhost", window.settings.gameAddress])) {
-    socketProxies.push({ host, port: window.settings.gamePort, proxyUrl: ws + "game" });
+    for (const port of window.settings.gamePorts) {
+      socketProxies.push({ host, port, proxyUrl: ws + "game/" + port });
+    }
   }
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
