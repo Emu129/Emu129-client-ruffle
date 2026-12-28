@@ -60,11 +60,13 @@ final class ClientUpdater {
     private final String server;
     private final Path client;
     private final HttpClient http;
+    private final RelayLog log;
 
-    ClientUpdater(String server, Path client, HttpClient http) {
+    ClientUpdater(String server, Path client, HttpClient http, RelayLog log) {
         this.server = server;
         this.client = client.toAbsolutePath().normalize();
         this.http = http;
+        this.log = log;
     }
 
     void update() {
@@ -78,12 +80,12 @@ final class ClientUpdater {
             }
             if (missing.isEmpty()) {
                 writeIndex(remote, index);
-                Relay.log("Client up to date (" + remote.size() + " files)");
+                log.log("Client up to date (" + remote.size() + " files)");
                 return;
             }
             long total = missing.stream().mapToLong(Entry::size).sum();
-            Relay.log("Client update: " + missing.size() + " files, " + total / 1024 + " KiB");
-            try (Progress progress = Progress.open(total)) {
+            log.log("Client update: " + missing.size() + " files, " + total / 1024 + " KiB");
+            try (Progress progress = Progress.open(total, log)) {
                 download(missing, progress);
             }
             for (Entry e : missing) {
@@ -92,14 +94,14 @@ final class ClientUpdater {
                 Files.move(client.resolve(STAGING).resolve(e.path()), target, StandardCopyOption.REPLACE_EXISTING);
             }
             writeIndex(remote, index);
-            Relay.log("Client updated");
+            log.log("Client updated");
         } catch (Exception e) {
-            Relay.log("Client not updated, it starts as it is", e);
+            log.log("Client not updated, it starts as it is", e);
         } finally {
             try {
                 deleteTree(client.resolve(STAGING));
             } catch (IOException e) {
-                Relay.log("Cannot delete " + STAGING, e);
+                log.log("Cannot delete " + STAGING, e);
             }
         }
     }
@@ -231,13 +233,13 @@ final class ClientUpdater {
             this.total = Math.max(total, 1);
         }
 
-        static Progress open(long total) {
+        static Progress open(long total, RelayLog log) {
             Progress p = new Progress(total);
             if (GraphicsEnvironment.isHeadless()) return p;
             try {
                 SwingUtilities.invokeAndWait(p::show);
             } catch (Exception | Error e) {
-                Relay.log("No update window: " + e);
+                log.log("No update window: " + e);
             }
             return p;
         }

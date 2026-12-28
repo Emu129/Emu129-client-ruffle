@@ -38,6 +38,7 @@ class DesktopLoginTest {
 
     HttpServer site;
     String address;
+    DesktopLogin login;
     /** Réponse du faux site à /api/oidc. */
     volatile int oidcStatus = 200;
     volatile String oidcBody = "{\"enabled\":true,\"label\":\"Compte RawZ\"}";
@@ -46,7 +47,7 @@ class DesktopLoginTest {
 
     @BeforeEach
     void start() throws IOException {
-        Files.deleteIfExists(Relay.LOG_FILE);
+        Files.deleteIfExists(RelayTest.LOG_FILE);
         site = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
         site.createContext("/api/oidc", exchange -> {
             oidcAccept.set(exchange.getRequestMethod() + " " + exchange.getRequestHeaders().getFirst("Accept"));
@@ -57,6 +58,7 @@ class DesktopLoginTest {
         });
         site.start();
         address = "http://127.0.0.1:" + site.getAddress().getPort();
+        login = login(address);
     }
 
     @AfterEach
@@ -90,7 +92,7 @@ class DesktopLoginTest {
 
     @Test
     void withoutGraphicalSessionThePlayerIsNotAsked() {
-        assertEquals(List.of(), DesktopLogin.parameters(address));
+        assertEquals(List.of(), login.parameters());
         assertTrue(RelayTest.log().contains("No Authelia login: no graphical session"), RelayTest.log());
         assertNull(oidcAccept.get());
     }
@@ -99,10 +101,10 @@ class DesktopLoginTest {
 
     @Test
     void buttonTextComesFromTheSite() {
-        assertEquals("Compte RawZ", DesktopLogin.autheliaLabel(address));
+        assertEquals("Compte RawZ", login.autheliaLabel());
         assertEquals("GET application/json", oidcAccept.get());
         oidcBody = "{ \"label\" : \"Se connecter\", \"enabled\" :\n true }";
-        assertEquals("Se connecter", DesktopLogin.autheliaLabel(address));
+        assertEquals("Se connecter", login.autheliaLabel());
         assertEquals("", RelayTest.log());
     }
 
@@ -110,49 +112,49 @@ class DesktopLoginTest {
     void buttonHasADefaultText() {
         String defaultLabel = "Se connecter avec Authelia";
         oidcBody = "{\"enabled\":true}";
-        assertEquals(defaultLabel, DesktopLogin.autheliaLabel(address));
+        assertEquals(defaultLabel, login.autheliaLabel());
         oidcBody = "{\"enabled\":true,\"label\":\"\"}";
-        assertEquals(defaultLabel, DesktopLogin.autheliaLabel(address));
+        assertEquals(defaultLabel, login.autheliaLabel());
         oidcBody = "{\"enabled\":true,\"label\":\"" + "x".repeat(61) + "\"}";
-        assertEquals(defaultLabel, DesktopLogin.autheliaLabel(address));
+        assertEquals(defaultLabel, login.autheliaLabel());
         oidcBody = "{\"enabled\":true,\"label\":\"" + "x".repeat(60) + "\"}";
-        assertEquals("x".repeat(60), DesktopLogin.autheliaLabel(address));
+        assertEquals("x".repeat(60), login.autheliaLabel());
         oidcBody = "{\"enabled\":true,\"label\":\"a\\\"b\"}";
-        assertEquals(defaultLabel, DesktopLogin.autheliaLabel(address));
+        assertEquals(defaultLabel, login.autheliaLabel());
     }
 
     @Test
     void noAutheliaWhenTheSiteDoesNotOfferIt() {
         oidcBody = "{\"enabled\":false,\"label\":\"Compte RawZ\"}";
-        assertNull(DesktopLogin.autheliaLabel(address));
+        assertNull(login.autheliaLabel());
         assertTrue(RelayTest.log().contains("No Authelia login: " + address + "/api/oidc answered 200 " + oidcBody),
                 RelayTest.log());
 
         oidcStatus = 404;
         oidcBody = "{\"enabled\":true}" + "x".repeat(200);
-        assertNull(DesktopLogin.autheliaLabel(address));
+        assertNull(login.autheliaLabel());
         // seul le début de la réponse est gardé dans le journal
         assertTrue(RelayTest.log().contains("answered 404 " + oidcBody.substring(0, 120) + System.lineSeparator()),
                 RelayTest.log());
 
         oidcStatus = 200;
         oidcBody = "";
-        assertNull(DesktopLogin.autheliaLabel(address));
+        assertNull(login.autheliaLabel());
     }
 
     @Test
     void noAutheliaWhenTheSiteIsUnreachable() {
         site.stop(0);
-        assertNull(DesktopLogin.autheliaLabel(address));
+        assertNull(login.autheliaLabel());
         assertTrue(RelayTest.log().contains("No Authelia login: java."), RelayTest.log());
-        assertNull(DesktopLogin.autheliaLabel("http://invalid host"));
+        assertNull(login("http://invalid host").autheliaLabel());
     }
 
     @Test
     void interruptedQuestionToTheSiteGivesNoAuthelia() {
         Thread.currentThread().interrupt();
         try {
-            assertNull(DesktopLogin.autheliaLabel(address));
+            assertNull(login.autheliaLabel());
             // l'interruption reste visible pour celui qui l'a demandée
             assertTrue(Thread.currentThread().isInterrupted());
         } finally {
@@ -256,7 +258,7 @@ class DesktopLoginTest {
     @Test
     void loginOpensTheSiteAndWaitsForItsReturn() throws Exception {
         FakePlayer player = new FakePlayer(true, "rawz");
-        DesktopLogin.Credentials credentials = DesktopLogin.loginInBrowser(address, player, Duration.ofSeconds(20));
+        DesktopLogin.Credentials credentials = login.loginInBrowser(player, Duration.ofSeconds(20));
         assertEquals(new DesktopLogin.Credentials("rawz", TOKEN), credentials);
         assertTrue(player.opened.toString().matches(
                 "http://127\\.0\\.0\\.1:" + site.getAddress().getPort() + "/desktop-login/\\?port=\\d+&state=[A-Za-z0-9_-]{32}"),
@@ -268,7 +270,7 @@ class DesktopLoginTest {
     @Test
     void loginGivesUpWhenThePlayerIsTooSlow() throws Exception {
         FakePlayer player = new FakePlayer(true, null);
-        assertNull(DesktopLogin.loginInBrowser(address, player, Duration.ofMillis(200)));
+        assertNull(login.loginInBrowser(player, Duration.ofMillis(200)));
         assertTrue(RelayTest.log().contains("Authelia login cancelled or too slow"), RelayTest.log());
         assertCallbackClosed(player);
     }
@@ -278,7 +280,7 @@ class DesktopLoginTest {
         FakePlayer player = new FakePlayer(true, null);
         player.browserError = new IOException("no browser");
         IOException e = assertThrows(IOException.class,
-                () -> DesktopLogin.loginInBrowser(address, player, Duration.ofSeconds(20)));
+                () -> login.loginInBrowser(player, Duration.ofSeconds(20)));
         assertEquals("no browser", e.getMessage());
     }
 
@@ -288,7 +290,7 @@ class DesktopLoginTest {
     void playerWhoChoosesAutheliaStartsLoggedIn() {
         FakePlayer player = new FakePlayer(true, "rawz");
         assertEquals(List.of("-PhtmlLogin=rawz", "-PhtmlPassword=" + TOKEN, "-PhtmlConfiguration=Perso",
-                "-PhtmlServer=En ligne"), DesktopLogin.parameters(address, player, Duration.ofSeconds(20)));
+                "-PhtmlServer=En ligne"), login.parameters(player, Duration.ofSeconds(20)));
         assertEquals("Compte RawZ", player.askedWith);
         assertTrue(RelayTest.log().contains("Server offers Authelia login, asking the player"), RelayTest.log());
     }
@@ -296,7 +298,7 @@ class DesktopLoginTest {
     @Test
     void playerWhoChoosesThePasswordGetsTheUsualLoginScreen() {
         FakePlayer player = new FakePlayer(false, "rawz");
-        assertEquals(List.of(), DesktopLogin.parameters(address, player, Duration.ofSeconds(20)));
+        assertEquals(List.of(), login.parameters(player, Duration.ofSeconds(20)));
         assertEquals("Compte RawZ", player.askedWith);
         assertNull(player.opened);
         assertTrue(RelayTest.log().contains("Player chose the game password"), RelayTest.log());
@@ -306,14 +308,14 @@ class DesktopLoginTest {
     void playerIsNotAskedWhenTheSiteDoesNotOfferAuthelia() {
         oidcBody = "{\"enabled\":false}";
         FakePlayer player = new FakePlayer(true, "rawz");
-        assertEquals(List.of(), DesktopLogin.parameters(address, player, Duration.ofSeconds(20)));
+        assertEquals(List.of(), login.parameters(player, Duration.ofSeconds(20)));
         assertNull(player.askedWith);
         assertFalse(RelayTest.log().contains("asking the player"), RelayTest.log());
     }
 
     @Test
     void slowPlayerGetsTheUsualLoginScreen() {
-        assertEquals(List.of(), DesktopLogin.parameters(address, new FakePlayer(true, null), Duration.ofMillis(200)));
+        assertEquals(List.of(), login.parameters(new FakePlayer(true, null), Duration.ofMillis(200)));
         assertFalse(RelayTest.log().contains("Authelia login skipped"), RelayTest.log());
     }
 
@@ -321,7 +323,7 @@ class DesktopLoginTest {
     void gameOpensWhateverGoesWrong() {
         FakePlayer noBrowser = new FakePlayer(true, null);
         noBrowser.browserError = new IOException("no browser");
-        assertEquals(List.of(), DesktopLogin.parameters(address, noBrowser, Duration.ofSeconds(20)));
+        assertEquals(List.of(), login.parameters(noBrowser, Duration.ofSeconds(20)));
         assertTrue(RelayTest.log().contains("Authelia login skipped"), RelayTest.log());
         assertTrue(RelayTest.log().contains("java.io.IOException: no browser"), RelayTest.log());
 
@@ -336,7 +338,7 @@ class DesktopLoginTest {
                 throw new AssertionError("not reached");
             }
         };
-        assertEquals(List.of(), DesktopLogin.parameters(address, noScreen, Duration.ofSeconds(20)));
+        assertEquals(List.of(), login.parameters(noScreen, Duration.ofSeconds(20)));
         assertTrue(RelayTest.log().contains("java.lang.NoClassDefFoundError: no screen"), RelayTest.log());
     }
 
@@ -346,6 +348,10 @@ class DesktopLoginTest {
     }
 
     // ---------- Outils ----------
+
+    DesktopLogin login(String server) {
+        return new DesktopLogin(server, http, new RelayLog(RelayTest.LOG_FILE));
+    }
 
     void assertCallbackClosed(FakePlayer player) {
         int port = Integer.parseInt(DesktopLogin.query(player.opened.getRawQuery()).get("port"));

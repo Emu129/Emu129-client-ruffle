@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Faux site Emu129 pour les tests du relais : il accepte les WebSocket comme le fait le serveur de la page, et laisse
- * le test jouer le serveur de jeu. Écrit sans rien reprendre de web/WebServer.java, pour que les deux se vérifient.
+ * le test jouer le serveur de jeu. Écrit sans rien reprendre de web/WebSocketRelay.java, pour que les deux se vérifient.
  */
 final class FakeSite implements AutoCloseable {
     /** Une connexion WebSocket ouverte par le relais. */

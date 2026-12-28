@@ -134,7 +134,7 @@
         <configuration>
           <targetClasses>
             <param>relay.*</param>
-            <param>WebServer*</param>
+            <param>web.*</param>
           </targetClasses>
           <!-- Les mêmes exclusions que pour la couverture : fenêtres Swing et navigateur du joueur. -->
           <excludedClasses>
@@ -144,7 +144,7 @@
           </excludedClasses>
           <targetTests>
             <param>relay.*Test</param>
-            <param>*Test</param>
+            <param>web.*Test</param>
           </targetTests>
           <mutators>
             <mutator>STRONGER</mutator>

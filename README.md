@@ -35,7 +35,7 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 
 ## Tests
 
-Le relais (`relay/`) et le serveur de la page (`web/WebServer.java`) ont leurs tests dans `test/`, lancés par la CI
+Le relais (`relay/`) et le serveur de la page (`web/`) ont leurs tests dans `test/`, lancés par la CI
 avant toute publication (Java 25 et Maven) :
 
 ```sh
@@ -189,7 +189,7 @@ garde l'écran de connexion habituel. Le mot de passe ne passe jamais par la pag
 
 La page limite le jeu à 60 images par seconde et réserve d'avance 512 Mo de mémoire pour Ruffle (`web/index.html`). Les
 fichiers du client portent un numéro de version dans leur adresse : le navigateur les garde, et les redemande seulement
-après une mise à jour. Si tu changes des fichiers à la main, redémarre `WebServer`, qui calcule ce numéro au démarrage.
+après une mise à jour. Si tu changes des fichiers à la main, redémarre le serveur de la page, qui calcule ce numéro au démarrage.
 
 ## Serveur maison
 
