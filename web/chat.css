@@ -1,0 +1,53 @@
+/* Tchat du 16/9 (chat.js), d'après celui de Dofus Retro 1.50.2 */
+#chat {
+  --bar: #8C8368;
+  --line: #D5CFAA;
+  position: absolute; top: 0; left: 0; bottom: 0; box-sizing: border-box;
+  display: flex; flex-direction: column;
+  border-right: 4px solid var(--bar);
+  background: #D5CFAA; color: #111111;
+  font: 14px/1.25 Verdana, "DejaVu Sans", sans-serif;
+}
+#chat.dark { background: #14120D; color: #FFFFFF; }
+#chat .chat-color { color: var(--light); }
+#chat.dark .chat-color { color: var(--dark); }
+#chat.on-right { left: auto; right: 0; border-right: 0; border-left: 4px solid var(--bar); }
+#chat [hidden], #chat[hidden] { display: none; }
+
+#chat .chat-header { display: flex; align-items: center; gap: 10px; padding: 5px; background: var(--bar); user-select: none; }
+#chat .chat-filters { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+#chat .chat-filters input {
+  appearance: none; width: 23px; height: 23px; margin: 0; box-sizing: border-box; cursor: pointer;
+  border: 2px solid var(--line); border-radius: 3px;
+  display: grid; place-content: center;
+}
+#chat .chat-filters input:checked::before { content: "\2714\FE0E"; color: #FFFFFF; font-size: 14px; line-height: 1; }
+#chat button {
+  border: 0; border-radius: 5px; padding: 3px 6px; min-width: 32px; height: 27px; cursor: pointer;
+  background: #EFEFEF; color: #000000; font: 14px Verdana, "DejaVu Sans", sans-serif;
+}
+#chat button:hover { background: #FFFFFF; }
+#chat button svg { display: block; width: 21px; height: 21px; }
+#chat.on-right [data-button=side] svg { transform: scaleX(-1); }
+#chat :focus-visible { outline: 2px solid #FF9900; outline-offset: -1px; }
+
+#chat .chat-search { margin: 5px; padding: 5px 8px; border: 0; border-radius: 5px; font: inherit; }
+#chat .chat-messages {
+  flex: 1 1 0; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 10px 5px;
+  overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; cursor: text;
+  scrollbar-width: thin; scrollbar-color: #514A3C #BEB998;
+}
+#chat.dark .chat-messages { scrollbar-color: #AAAAAA #313131; }
+#chat .chat-divider { height: 5px; background: var(--bar); cursor: row-resize; touch-action: none; }
+#chat .chat-conversation .chat-message + .chat-message { margin-top: 4px; }
+#chat .chat-message a { cursor: pointer; }
+#chat .chat-message a:hover { text-decoration: underline; }
+#chat.without-times .chat-time { display: none; }
+
+#chat .chat-entry { display: flex; gap: 8px; padding: 5px; }
+#chat .chat-entry button { height: 33px; font-family: monospace; }
+#chat .chat-entry input {
+  flex: 1; min-width: 0; height: 33px; box-sizing: border-box; border: 0; border-radius: 6px; padding: 0 8px;
+  background: #FFFFFF; color: #000000; font: inherit;
+}
+#chat .chat-entry input:focus { outline: none; }

@@ -7,11 +7,13 @@
 <link rel="apple-touch-icon" href="dofus.png">
 <style>
   html, body { margin: 0; height: 100%; background: #29261F; overflow: hidden; }
-  #game { width: 100vw; height: 100vh; }
+  #game { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; }
   #game ruffle-player, #game ruffle-embed { width: 100%; height: 100%; display: block; }
 </style>
+<link rel="stylesheet" href="chat.css">
 </head>
 <body>
+<div id="chat" hidden></div>
 <div id="game"></div>
 <script src="settings.js"></script>
 <script>
@@ -264,15 +266,39 @@
     }
   }
 
+  // Tchat du 16/9, à côté du jeu (EMU129-306). Sans ce fichier, le jeu le dessine lui-même.
+  async function openChat() {
+    const { ChatPanel } = await import("./chat.js");
+    const chat = new ChatPanel(document.getElementById("chat"), document.getElementById("game"), () => releaseModifiers(false, false));
+    const gameFetch = window.fetch.bind(window);
+    window.fetch = (resource, options) => chat.answer(resource, options) ?? gameFetch(resource, options);
+    return { webChat: "true" };
+  }
+
+  // Plein écran demandé par le jeu : toute la page, pour garder le tchat, et non le seul lecteur.
+  function showWholePageInFullScreen(player) {
+    const page = document.documentElement;
+    if (!page.requestFullscreen) return;
+    player.requestFullscreen = (options) => page.requestFullscreen(options);
+    const native = Object.getOwnPropertyDescriptor(Document.prototype, "fullscreenElement").get;
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => native.call(document) === page ? player : native.call(document),
+    });
+  }
+
   window.addEventListener("load", async () => {
-    const [, login] = await Promise.all([window.storageReady, loginParameters()]);
+    const [, login, chat] = await Promise.all([
+      window.storageReady, loginParameters(), openChat().catch((error) => { console.warn(error); return {}; }),
+    ]);
     const player = window.RufflePlayer.newest().createPlayer();
     document.getElementById("game").appendChild(player);
     window.player = player;
+    showWholePageInFullScreen(player);
     player.ruffle().load({
       url: "client/loader.swf",
       base: "client/",
-      parameters: { allowResize: "true", ...login },
+      parameters: { allowResize: "true", ...login, ...chat },
     });
   });
 </script>
