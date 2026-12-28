@@ -88,10 +88,10 @@ jobs:
           for ((i = 0; i < 120; i++)); do curl -s -o out/ready http://127.0.0.1:8080/ && break; sleep 1; done
           play() { timeout 400 node emu129/trial/measure.mjs "$1" "$root/ruffle.exe" "$root/game/client" "$root/out/$2" "${@:3}"; }
           play setup setup
-          for i in 1 2 3; do
-            play flash flash$i 20
-            play web web$i 20
-          done
+          play web web 4
+          # Seen through the log: one screenshot as text
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; \$f=Get-ChildItem out/web/*after.png; \$i=[System.Drawing.Image]::FromFile(\$f.FullName); \$i.Save('$root/shot.jpg',[System.Drawing.Imaging.ImageFormat]::Jpeg)"
+          echo "BEGIN-SHOT"; base64 -w 4000 shot.jpg; echo "END-SHOT"
           rm -rf out/webview out/cache
       - uses: actions/upload-artifact@v7
         if: always()
