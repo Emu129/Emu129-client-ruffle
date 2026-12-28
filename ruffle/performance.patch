@@ -261,7 +261,7 @@ index a1f52a70..58d7d13b 100644
  
      pub const BUTTON_EVENT_FLAGS: ClipEventFlag = ClipEventFlag::from_bits_truncate(
 diff --git a/core/src/player.rs b/core/src/player.rs
-index 2ff44500..e2be7c6e 100644
+index 2ff44500..421ef9b6 100644
 --- a/core/src/player.rs
 +++ b/core/src/player.rs
 @@ -3,6 +3,7 @@ use crate::avm_rng::AvmRng;
@@ -276,29 +276,26 @@ index 2ff44500..e2be7c6e 100644
      mouse_cursor: MouseCursor,
      mouse_cursor_needs_check: bool,
  
-+    /// When the object under the mouse was last looked for.
-+    last_mouse_pick: Option<Instant>,
++    /// Whether a frame ran since the object under the mouse was last looked for.
++    needs_idle_mouse_pick: bool,
 +
      system: SystemProperties,
  
      page_url: Option<String>,
-@@ -1517,6 +1521,15 @@ impl Player {
+@@ -1517,6 +1521,12 @@ impl Player {
          let mut mouse_cursor_needs_check = self.mouse_cursor_needs_check;
          let mouse_in_stage = self.mouse_in_stage();
  
 +        // Nothing hovered and an idle mouse: look for an object that would have appeared under it,
-+        // but not several times per frame.
-+        const IDLE_PICK_INTERVAL_MS: u128 = 50;
++        // but only once per frame.
 +        let is_idle = !is_mouse_moved && changed_mouse_buttons.is_empty();
-+        let is_idle_pick_due = self
-+            .last_mouse_pick
-+            .is_none_or(|last| last.elapsed().as_millis() >= IDLE_PICK_INTERVAL_MS);
++        let is_idle_pick_due = self.needs_idle_mouse_pick;
 +        let mut has_picked = false;
 +
          // Determine the display object the mouse is hovering over.
          // Search through levels from top-to-bottom, returning the first display object that is under the mouse.
          let needs_render = self.mutate_with_update_context(|context| {
-@@ -1526,7 +1539,22 @@ impl Player {
+@@ -1526,7 +1536,22 @@ impl Player {
                  && changed_mouse_buttons.is_empty()
                  && context.mouse_data.hovered.is_some();
  
@@ -322,18 +319,26 @@ index 2ff44500..e2be7c6e 100644
                  run_mouse_pick(context, true)
              } else {
                  None
-@@ -1885,6 +1913,10 @@ impl Player {
+@@ -1885,6 +1910,10 @@ impl Player {
              needs_render
          });
  
 +        if has_picked {
-+            self.last_mouse_pick = Some(Instant::now());
++            self.needs_idle_mouse_pick = false;
 +        }
 +
          // Update mouse cursor if it has changed.
          if new_cursor != self.mouse_cursor {
              self.mouse_cursor = new_cursor;
-@@ -2246,6 +2278,15 @@ impl Player {
+@@ -2027,6 +2056,7 @@ impl Player {
+             return;
+         }
+ 
++        self.needs_idle_mouse_pick = true;
+         self.update(|context| {
+             // TODO: Is this order correct?
+             run_all_phases_avm2(context);
+@@ -2246,6 +2276,15 @@ impl Player {
                  }
                  // Event handler method call (e.g. onEnterFrame).
                  ActionType::Method { object, name, args } => {
@@ -349,11 +354,11 @@ index 2ff44500..e2be7c6e 100644
                      Avm1::run_stack_frame_for_method(action.clip, object, name, &args, context);
                  }
  
-@@ -3108,6 +3149,7 @@ impl PlayerBuilder {
+@@ -3108,6 +3147,7 @@ impl PlayerBuilder {
                  mouse_position: Point::ZERO,
                  mouse_cursor: MouseCursor::Arrow,
                  mouse_cursor_needs_check: false,
-+                last_mouse_pick: None,
++                needs_idle_mouse_pick: true,
  
                  // Misc. state
                  // TODO: AVM1 and AVM2 use separate RNGs (though algorithm is same), so this is technically incorrect.
