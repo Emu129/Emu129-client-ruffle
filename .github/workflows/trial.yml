@@ -1,0 +1,98 @@
+# Trial of EMU129-311, never to be merged: memory and frame times of the installed game with each chat, on Windows.
+name: Web chat trial
+
+on:
+  push:
+    branches: ["trial/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: ruffle }
+      - uses: actions/checkout@v7
+        with: { repository: Emu129/Emu129-client, path: client }
+      - uses: actions/checkout@v7
+        with: { repository: Emu129/Emu129, path: server }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "25", cache: maven, cache-dependency-path: "server/**/pom.xml" }
+      - run: |
+          (cd server && ./mvnw -B -q package -pl emu-bootstrap -am -DskipTests -Dcheckstyle.skip) & server=$!
+          CLIENT_VERSION=trial bash ruffle/tools/prepare.sh client "$PWD/game/client"
+          wait $server
+          cp server/emu-bootstrap/target/emu129.jar game/
+          cp -r server/lang game/lang
+          tar -cf game.tar game
+      - uses: actions/upload-artifact@v7
+        with: { name: game, path: game.tar, retention-days: 1, compression-level: 1 }
+
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { path: emu129 }
+      - id: cache
+        uses: actions/cache@v5
+        with:
+          path: ruffle.exe
+          key: trial-${{ hashFiles('emu129/trial/web-chat.patch', 'emu129/ruffle/*.patch') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          source emu129/ruffle.env
+          git clone -q --depth 1 --branch "$RUFFLE_TAG" https://github.com/ruffle-rs/ruffle source
+          cd source
+          git apply ../emu129/ruffle/performance.patch ../emu129/trial/web-chat.patch
+          rustup toolchain install 1.100.1 --profile minimal
+          CFG_RELEASE_CHANNEL=nightly RUSTFLAGS=-Ctarget-feature=+crt-static cargo +1.100.1 build --locked --package ruffle_desktop --profile dist --features jpegxr --target x86_64-pc-windows-msvc
+          cp target/x86_64-pc-windows-msvc/dist/ruffle_desktop.exe ../ruffle.exe
+      - uses: actions/upload-artifact@v7
+        with: { name: ruffle, path: ruffle.exe, retention-days: 3 }
+
+  measure:
+    needs: [prepare, build]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: emu129 }
+      - uses: actions/download-artifact@v8
+        with: { name: game }
+      - uses: actions/download-artifact@v8
+        with: { name: ruffle }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "25" }
+      - shell: powershell
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Play
+        run: |
+          tar -xf game.tar
+          mkdir -p server/data out
+          gzip -dc emu129/trial/save.db.gz > server/data/save.db
+          root=$(pwd -W)
+          (cd server && exec java -jar ../game/emu129.jar --emu.lang.directory="$root/game" --emu.world.client-maps="$root/game/client/data/maps" \
+            --emu.login.port=1450 --emu.game.port=5556 --emu.login.encrypted-address=false) > out/server.log 2>&1 &
+          for ((i = 0; i < 120; i++)); do curl -s -o out/ready http://127.0.0.1:8080/ && break; sleep 1; done
+          play() { timeout 400 node emu129/trial/measure.mjs "$1" "$root/ruffle.exe" "$root/game/client" "$root/out/$2" "${@:3}"; }
+          play setup setup
+          for i in 1 2 3; do
+            play flash flash$i 20
+            play web web$i 20
+          done
+          rm -rf out/webview out/cache
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: results, path: out, retention-days: 7 }
