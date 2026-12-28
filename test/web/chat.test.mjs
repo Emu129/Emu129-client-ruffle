@@ -93,6 +93,14 @@ test("a sentence started in the game arrives whole and once", () => {
   assert.deepEqual([..."hello"].map((key) => typed.take(key)), ["hello", "", "", "", ""]);
 });
 
+test("what is typed while the chat takes the keyboard is not written again", () => {
+  const { typed } = typing("on");
+  assert.equal(typed.take("o"), "on");
+  typed.add("y", true);
+  assert.equal(typed.take("n"), "");
+  assert.equal(typed.take("y"), "");
+});
+
 test("shortcuts typed before the sentence are left out", () => {
   const { typed } = typing("ison");
   assert.equal(typed.take("o"), "on");

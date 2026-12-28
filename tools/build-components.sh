@@ -84,7 +84,14 @@ brand() {    # <système> <programme> <sortie>
   perl tools/brand.pl "$work/ruffle-$1/$2" "$icons/dofus.ico" "$ruffle_version" "$work/$3"
 }
 
+# Tchat du 16/9, affiché dans une vue web par Ruffle (ruffle/web-chat.patch). Sans ce dossier, le jeu le dessine lui-même.
+chat_page() {    # <dossier>
+  mkdir -p "$work/$1"
+  cp web/chat.js web/chat.css web/window/* "$work/$1/"
+}
+
 brand WINDOWS ruffle.exe windows/Dofus.exe
+chat_page windows/chat
 cp "$work/ruffle-WINDOWS/LICENSE.md" "$work/windows/"
 pack ruffle-windows-x86_64 "$work/windows"
 
@@ -97,6 +104,7 @@ contents=mac/Dofus.app/Contents
 brand MAC Ruffle.app/Contents/MacOS/ruffle $contents/MacOS/Dofus
 mkdir "$work/$contents/Resources"
 cp "$work/ruffle-MAC/LICENSE.md" "$work/$contents/Resources/"
+chat_page "$contents/Resources/chat"
 sed "s|<string>0\.0\.0</string>|<string>$ruffle_version</string>|" mac/Info.plist > "$work/$contents/Info.plist"
 grep -q "<string>$ruffle_version</string>" "$work/$contents/Info.plist"
 # Icône .icns : un en-tête, puis l'image de 1024 x 1024 telle quelle (type ic10), que macOS réduit au besoin.
