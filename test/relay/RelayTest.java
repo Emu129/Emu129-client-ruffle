@@ -28,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -551,6 +552,46 @@ class RelayTest {
             assertTrue(log().contains("Connection to the server lost"), log());
             assertTrue(log().contains("java.io.IOException: network down"), log());
             assertTrue(log().contains("\tat relay.RelayTest.lostSiteConnectionClosesTheClientAndIsLogged"), log());
+        }
+    }
+
+    @Test
+    void siteThatDisappearsWithoutNoticeDisconnectsTheClient() throws Exception {
+        // Java n'annonce qu'une partie de ces coupures : plusieurs essais pour tomber sur les autres
+        for (int i = 0; i < 30; i++) {
+            try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+                    Socket local = connect(server);
+                    Socket client = server.accept()) {
+                WebSocket remote = siteClient.newWebSocketBuilder()
+                        .buildAsync(URI.create(site.address().replace("http", "ws") + "/ws/game"),
+                                new ClientWriter(client, null, relayLog, Duration.ofMillis(20)))
+                        .join();
+                FakeSite.Connection connection = site.nextConnection();
+                connection.send("GTM|1");
+                assertEquals("GTM|1", read(local, 5));
+                connection.drop();
+                assertEquals(-1, local.getInputStream().read());
+                remote.abort();
+            }
+        }
+    }
+
+    @Test
+    void quietSiteKeepsTheClientConnected() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+                Socket local = connect(server);
+                Socket client = server.accept()) {
+            WebSocket remote = siteClient.newWebSocketBuilder()
+                    .buildAsync(URI.create(site.address().replace("http", "ws") + "/ws/game"),
+                            new ClientWriter(client, null, relayLog, Duration.ofMillis(20)))
+                    .join();
+            FakeSite.Connection connection = site.nextConnection();
+            // les pings arrivent au site pendant que rien d'autre ne passe
+            for (int i = 0; i < 3; i++) assertEquals(0, connection.receive(0x9).length);
+            connection.send("GTM|1");
+            assertEquals("GTM|1", read(local, 5));
+            assertFalse(client.isClosed());
+            remote.abort();
         }
     }
 
