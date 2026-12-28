@@ -51,6 +51,8 @@ class WebServerTest {
     static final Instant CORE_DATE = Instant.parse("2026-02-03T04:05:06Z");
     static final String SCRIPT = "console.log('ruffle');".repeat(50);
 
+    static final TrustedProxies NO_PROXY = TrustedProxies.parse("");
+
     @TempDir
     Path directory;
     Path site;
@@ -114,7 +116,7 @@ class WebServerTest {
         settings = new Settings("127.0.0.1", emu.getLocalPort(),
                 List.of(new GameServer("127.0.0.1", emu.getLocalPort()),
                         new GameServer("localhost", secondGame.getLocalPort())),
-                lang.getAddress().getPort(), "game.test", "127.0.0.1", 8000);
+                lang.getAddress().getPort(), "game.test", "127.0.0.1", 8000, NO_PROXY);
         listener = serve(site);
     }
 
@@ -131,16 +133,17 @@ class WebServerTest {
     @Test
     void settingsHaveDefaults() {
         Settings settings = Settings.from(name -> null);
-        assertEquals(new Settings("127.0.0.1", 450, List.of(new GameServer("127.0.0.1", 5555)), 8080, "127.0.0.1", "127.0.0.1", 8000), settings);
+        assertEquals(new Settings("127.0.0.1", 450, List.of(new GameServer("127.0.0.1", 5555)), 8080, "127.0.0.1", "127.0.0.1", 8000, NO_PROXY), settings);
     }
 
     @Test
     void settingsComeFromTheEnvironment() {
         Map<String, String> environment = Map.of("EMU_HOST", " emu-server ", "EMU_LOGIN_PORT", "1", "EMU_GAME_PORT",
                 "65535, other-game:5556", "EMU_HTTP_PORT", "81", "EMU_PUBLIC_ADDRESS", "play.example.org", "BIND_ADDRESS", "0.0.0.0",
-                "PORT", "9000");
+                "PORT", "9000", "TRUSTED_PROXIES", "10.0.1.0/24, 192.0.2.1");
         assertEquals(new Settings("emu-server", 1, List.of(new GameServer("emu-server", 65_535),
-                        new GameServer("other-game", 5556)), 81, "play.example.org", "0.0.0.0", 9000),
+                        new GameServer("other-game", 5556)), 81, "play.example.org", "0.0.0.0", 9000,
+                        TrustedProxies.parse("10.0.1.0/24,192.0.2.1")),
                 Settings.from(environment::get));
     }
 
@@ -164,6 +167,12 @@ class WebServerTest {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                     () -> Settings.from(environment::get), value);
             assertEquals("EMU_PUBLIC_ADDRESS is invalid: " + value, e.getMessage());
+        }
+        for (String value : new String[] {"traefik", "10.0.1.0/33", "10.0.1.0/-1", "10.0.1.0/", "10.0.1.0/24/8", "10.0.1.4,"}) {
+            Map<String, String> environment = Map.of("TRUSTED_PROXIES", value);
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> Settings.from(environment::get), value);
+            assertEquals("TRUSTED_PROXIES is invalid: " + value, e.getMessage());
         }
     }
 
@@ -684,7 +693,7 @@ class WebServerTest {
             assertEquals("Upgrade", handshake.header("connection"));
             assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", handshake.header("sec-websocket-accept"));
             assertEquals("binary", handshake.header("sec-websocket-protocol"));
-            try (Socket game = emu.accept()) {
+            try (Socket game = acceptPlayer(emu)) {
                 game.getOutputStream().write("HCkey\0".getBytes());
                 assertArrayEquals(new byte[] {(byte) 0x82, 6, 'H', 'C', 'k', 'e', 'y', 0}, browser.getInputStream().readNBytes(8));
 
@@ -713,6 +722,55 @@ class WebServerTest {
                 assertEquals(-1, game.getInputStream().read());
             }
         }
+    }
+
+    @Test
+    void theServerLearnsTheAddressOfThePlayerBeforeAnythingElse() throws IOException {
+        assertEquals("PROXY TCP4 127.0.0.1 0.0.0.0 0 " + emu.getLocalPort(), announcedFor());
+        // Personne n'est de confiance : l'adresse écrite par le joueur ne compte pas.
+        assertEquals("PROXY TCP4 127.0.0.1 0.0.0.0 0 " + emu.getLocalPort(), announcedFor("X-Forwarded-For: 192.0.2.214"));
+
+        listener.close();
+        settings = new Settings(settings.emuHost(), settings.loginPort(), settings.gameServers(), settings.httpPort(),
+                settings.gameAddress(), settings.bindAddress(), settings.port(), TrustedProxies.parse("127.0.0.1"));
+        listener = serve(site);
+        assertEquals("PROXY TCP4 192.0.2.214 0.0.0.0 0 " + emu.getLocalPort(), announcedFor("X-Forwarded-For: 192.0.2.214"));
+        assertEquals("PROXY TCP6 2001:db8:0:0:0:0:0:7a :: 0 " + emu.getLocalPort(), announcedFor("X-Forwarded-For: 2001:db8::7a"));
+    }
+
+    String announcedFor(String... headers) throws IOException {
+        emu.setSoTimeout(10_000);
+        try (Socket browser = connect()) {
+            upgrade(browser, "/ws/login", headers);
+            try (Socket game = emu.accept()) {
+                game.setSoTimeout(10_000);
+                return Http.readLine(game.getInputStream());
+            }
+        }
+    }
+
+    @Test
+    void thePlayerIsTheFirstAddressThatIsNotOneOfOurProxies() {
+        TrustedProxies proxies = TrustedProxies.parse("10.0.1.0/24,172.16.0.0/12,2001:db8::/32");
+        // site, puis Traefik, puis le joueur ; ce que le joueur a écrit avant est ignoré
+        assertEquals("192.0.2.214", player(proxies, "10.0.1.7", "203.0.113.9, 192.0.2.214, 10.0.1.3"));
+        assertEquals("192.0.2.214", player(proxies, "172.31.0.2", "192.0.2.214"));
+        assertEquals("2001:db9:0:0:0:0:0:1", player(proxies, "2001:db8::5", "2001:db9::1"));
+        // connexion directe : l'en-tête est inventé
+        assertEquals("10.0.2.7", player(proxies, "10.0.2.7", "192.0.2.214"));
+        assertEquals("172.32.0.2", player(proxies, "172.32.0.2", "192.0.2.214"));
+        assertEquals("172.128.0.2", player(proxies, "172.128.0.2", "192.0.2.214"));
+        // rien d'exploitable : l'adresse la plus proche du joueur qu'on connaisse
+        assertEquals("10.0.1.7", player(proxies, "10.0.1.7", null));
+        assertEquals("10.0.1.7", player(proxies, "10.0.1.7", ""));
+        assertEquals("10.0.1.3", player(proxies, "10.0.1.7", "192.0.2.214, unknown, 10.0.1.3"));
+        assertEquals("10.0.1.4", player(proxies, "10.0.1.7", "10.0.1.4"));
+        assertEquals("10.0.1.7", player(TrustedProxies.parse(" "), "10.0.1.7", "192.0.2.214"));
+        assertEquals("192.0.2.214", player(TrustedProxies.parse("0.0.0.0/0"), "10.0.1.7", "192.0.2.214"));
+    }
+
+    static String player(TrustedProxies proxies, String peer, String forwardedFor) {
+        return proxies.playerAddress(InetAddress.ofLiteral(peer), forwardedFor).getHostAddress();
     }
 
     @Test
@@ -755,7 +813,7 @@ class WebServerTest {
         expected.setSoTimeout(10_000);
         try (Socket browser = connect()) {
             assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(browser, path).status);
-            try (Socket game = expected.accept()) {
+            try (Socket game = acceptPlayer(expected)) {
                 game.getOutputStream().write("HG\0".getBytes());
                 assertArrayEquals(new byte[] {(byte) 0x82, 3, 'H', 'G', 0}, browser.getInputStream().readNBytes(5));
                 browser.getOutputStream().write(masked(0x82, "ATticket\n\0".getBytes()));
@@ -821,7 +879,7 @@ class WebServerTest {
         }
         try (Socket browser = connect()) {
             upgrade(browser, "/ws/game");
-            try (Socket game = emu.accept()) {
+            try (Socket game = acceptPlayer(emu)) {
                 browser.getOutputStream().write(unmasked);
                 assertEquals(-1, game.getInputStream().read());
             }
@@ -891,7 +949,7 @@ class WebServerTest {
     void gameServerDataReachesTheBrowserInFrames() throws IOException {
         try (Socket browser = connect()) {
             upgrade(browser, "/ws/game");
-            try (Socket game = emu.accept()) {
+            try (Socket game = acceptPlayer(emu)) {
                 byte[] medium = filled(300, 'm');
                 game.getOutputStream().write(medium);
                 DataInputStream in = new DataInputStream(browser.getInputStream());
@@ -953,6 +1011,13 @@ class WebServerTest {
         out.writeBytes(mask);
         for (int i = 0; i < data.length; i++) out.write(data[i] ^ mask[i % 4]);
         return out.toByteArray();
+    }
+
+    /** La connexion du relais au serveur, une fois lue la ligne qui annonce le joueur. */
+    static Socket acceptPlayer(ServerSocket server) throws IOException {
+        Socket game = server.accept();
+        assertTrue(Http.readLine(game.getInputStream()).startsWith("PROXY TCP4 127.0.0.1 "));
+        return game;
     }
 
     Response upgrade(Socket browser, String path, String... headers) throws IOException {
