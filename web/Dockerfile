@@ -1,7 +1,7 @@
 # Client Dofus 1.29.1 jouable dans un navigateur. Contexte : racine du dépôt, après préparation de dist/ (voir la CI).
 FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
-COPY web/WebServer.java /src/
-RUN javac --release 25 -d /classes /src/WebServer.java
+COPY web/*.java /src/
+RUN javac --release 25 -d /classes /src/*.java
 
 FROM eclipse-temurin:25-jre
 COPY --from=build /classes /opt/emu129
@@ -19,4 +19,4 @@ ENV EMU_HOST=host.docker.internal \
     PORT=8000
 EXPOSE 8000
 USER 10001:10001
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-Dstdout.encoding=UTF-8", "-cp", "/opt/emu129", "WebServer", "/site"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-Dstdout.encoding=UTF-8", "-cp", "/opt/emu129", "web.WebServer", "/site"]

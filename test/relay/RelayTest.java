@@ -47,16 +47,22 @@ import com.sun.net.httpserver.HttpServer;
 /** Le relais du client de bureau, entre un faux client (connexions TCP) et un faux site (WebSocket et HTTP). */
 @Timeout(30)
 class RelayTest {
+    static final Path LOG_FILE = RelayLog.defaultFile();
+
+    final RelayLog relayLog = new RelayLog(LOG_FILE);
+    final HttpClient siteClient = HttpClient.newHttpClient();
+
     @TempDir
     Path directory;
     FakeSite site;
-    Relay.Listeners listeners;
+    RelayServer relay;
+    RelayServer.Listeners listeners;
 
     @BeforeEach
     void start() throws IOException {
-        Files.deleteIfExists(Relay.LOG_FILE);
+        Files.deleteIfExists(LOG_FILE);
         site = new FakeSite();
-        Relay.server = site.address();
+        relay = relayTo(site.address());
     }
 
     @AfterEach
@@ -69,16 +75,21 @@ class RelayTest {
 
     @Test
     void gameServerAddressIsReplacedByTheRelay() {
-        assertEquals("AYK127.0.0.1:15555;1234567", Relay.withRelayAddress("AXK7?000001aSN1234567"));
-        assertEquals("AYK127.0.0.1:15555;t", Relay.withRelayAddress("AXK7?000001aSNt"));
-        assertEquals("AYK127.0.0.1:15555;abc", Relay.withRelayAddress("AYK10.0.0.8:5555;abc"));
-        assertEquals("AYK127.0.0.1:15555;a;b", Relay.withRelayAddress("AYKgame.example.org:443;a;b"));
+        assertEquals("AYK127.0.0.1:15555;1234567", new GameAddressRewriter(15555).rewrite("AXK7?000001aSN1234567"));
+        assertEquals("AYK127.0.0.1:15555;t", new GameAddressRewriter(15555).rewrite("AXK7?000001aSNt"));
+        assertEquals("AYK127.0.0.1:15555;abc", new GameAddressRewriter(15555).rewrite("AYK10.0.0.8:5555;abc"));
+        assertEquals("AYK127.0.0.1:15555;a;b", new GameAddressRewriter(15555).rewrite("AYKgame.example.org:443;a;b"));
+    }
+
+    @Test
+    void announcedPortIsTheOneOfTheRelay() {
+        assertEquals("AYK127.0.0.1:15556;t", new GameAddressRewriter(15556).rewrite("AYK10.0.0.8:5555;t"));
     }
 
     @Test
     void otherMessagesAreLeftAsTheyAre() {
         for (String message : new String[] {"", "HC", "AXK", "AXK7?000001aSN", "AXEf", "AlK0", "BAYK1;2", "xAXK7?000001aSN123"}) {
-            assertSame(message, Relay.withRelayAddress(message));
+            assertSame(message, new GameAddressRewriter(15555).rewrite(message));
         }
     }
 
@@ -90,14 +101,14 @@ class RelayTest {
         List<String> expected = List.of("ruffle", "--save-directory", directory.toString(), "--frame-rate", "60",
                 "-Pframerate60=true", "loader.swf");
         // pas encore de réglages
-        assertEquals(expected, Relay.withFrameRate(command));
+        assertEquals(expected, FrameRate.withFrameRate(command));
         writeOptions("\0\277TCSO\0AssetsPack\2\0\nremastered\0");
-        assertEquals(expected, Relay.withFrameRate(command));
+        assertEquals(expected, FrameRate.withFrameRate(command));
         writeOptions("\0\277TCSO\0AssetsPack\2\0\7classic\0");
-        assertSame(command, Relay.withFrameRate(command));
+        assertSame(command, FrameRate.withFrameRate(command));
         Files.delete(directory.resolve("127.0.0.1/client/loader.swf/ANKOPTIONSSO.sol"));
         assertEquals(List.of("--save-directory", directory.toString(), "--frame-rate", "60", "-Pframerate60=true",
-                "loader.swf"), Relay.withFrameRate(List.of("--save-directory", directory.toString(), "loader.swf")));
+                "loader.swf"), FrameRate.withFrameRate(List.of("--save-directory", directory.toString(), "loader.swf")));
     }
 
     @Test
@@ -105,27 +116,27 @@ class RelayTest {
         for (List<String> command : List.of(List.of("flashplayer", "loader.swf"),
                 List.of("ruffle", "loader.swf", "--save-directory"),
                 List.of("ruffle", "--save-directory", directory.toString()), List.<String>of())) {
-            assertSame(command, Relay.withFrameRate(command));
+            assertSame(command, FrameRate.withFrameRate(command));
         }
     }
 
     @Test
     void classicPackIsReadRightAfterItsKey() throws IOException {
         Path options = directory.resolve("options.sol");
-        assertFalse(Relay.isClassicPack(options));
+        assertFalse(FrameRate.isClassicPack(options));
         Files.write(options, "AssetsPack\2\0\7classic".getBytes(StandardCharsets.ISO_8859_1));
-        assertTrue(Relay.isClassicPack(options));
+        assertTrue(FrameRate.isClassicPack(options));
         // exactement à la limite : la valeur finit au 24e caractère après le début de la clé
         Files.write(options, "xAssetsPack1234567classic".getBytes(StandardCharsets.ISO_8859_1));
-        assertTrue(Relay.isClassicPack(options));
+        assertTrue(FrameRate.isClassicPack(options));
         Files.write(options, "xAssetsPack12345678classic".getBytes(StandardCharsets.ISO_8859_1));
-        assertFalse(Relay.isClassicPack(options));
+        assertFalse(FrameRate.isClassicPack(options));
         Files.write(options, "classic AssetsPack\2\0\nremastered".getBytes(StandardCharsets.ISO_8859_1));
-        assertFalse(Relay.isClassicPack(options));
+        assertFalse(FrameRate.isClassicPack(options));
         Files.write(options, "AssetsPac\2\0\7classic".getBytes(StandardCharsets.ISO_8859_1));
-        assertFalse(Relay.isClassicPack(options));
+        assertFalse(FrameRate.isClassicPack(options));
         Files.write(options, "AssetsPack".getBytes(StandardCharsets.ISO_8859_1));
-        assertFalse(Relay.isClassicPack(options));
+        assertFalse(FrameRate.isClassicPack(options));
     }
 
     void writeOptions(String content) throws IOException {
@@ -138,7 +149,7 @@ class RelayTest {
 
     @Test
     void loginGoesThroughTheRelayAndAnnouncesTheRelayAsGameServer() throws Exception {
-        listeners = Relay.start(0, 0, 0);
+        listeners = relay.start(0, 0, 0);
         try (Socket client = connect(listeners.login())) {
             FakeSite.Connection remote = site.nextConnection();
             assertEquals("/ws/login", remote.path);
@@ -164,7 +175,7 @@ class RelayTest {
 
     @Test
     void gameGoesThroughTheRelayUnchanged() throws Exception {
-        listeners = Relay.start(0, 0, 0);
+        listeners = relay.start(0, 0, 0);
         try (Socket client = connect(listeners.game())) {
             FakeSite.Connection remote = site.nextConnection();
             assertEquals("/ws/game", remote.path);
@@ -188,7 +199,7 @@ class RelayTest {
 
     @Test
     void severalClientsHaveTheirOwnConnection() throws Exception {
-        listeners = Relay.start(0, 0, 0);
+        listeners = relay.start(0, 0, 0);
         try (Socket first = connect(listeners.game())) {
             FakeSite.Connection firstRemote = site.nextConnection();
             try (Socket second = connect(listeners.game())) {
@@ -202,8 +213,32 @@ class RelayTest {
     }
 
     @Test
+    void twoRelaysRunInTheSameProcess() throws Exception {
+        // chacun a son site et son journal : rien n'est partagé entre eux
+        Path otherFile = directory.resolve("other.log");
+        listeners = relay.start(0, 0, 0);
+        try (FakeSite otherSite = new FakeSite();
+                RelayServer.Listeners other = new RelayServer(otherSite.address(), siteClient, new RelayLog(otherFile))
+                        .start(0, 0, 0);
+                Socket client = connect(listeners.game());
+                Socket otherClient = connect(other.game())) {
+            site.nextConnection().send("first");
+            otherSite.nextConnection().send("other");
+            assertEquals("first", read(client, 5));
+            assertEquals("other", read(otherClient, 5));
+            otherSite.answering = false;
+            try (Socket refused = connect(other.login())) {
+                assertEquals(-1, refused.getInputStream().read());
+            }
+            for (int i = 0; i < 100 && !Files.exists(otherFile); i++) Thread.sleep(50);
+            assertTrue(Files.readString(otherFile).contains("Cannot connect to " + otherSite.address() + "/ws/login"));
+            assertEquals("", log());
+        }
+    }
+
+    @Test
     void unreachableSiteClosesTheClientAndIsLogged() throws Exception {
-        listeners = Relay.start(0, 0, 0);
+        listeners = relay.start(0, 0, 0);
         site.answering = false;
         try (Socket client = connect(listeners.login())) {
             assertEquals(-1, client.getInputStream().read());
@@ -217,9 +252,9 @@ class RelayTest {
         try (ServerSocket taken = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
             int login = freePort();
             int game = freePort();
-            assertThrows(BindException.class, () -> Relay.start(taken.getLocalPort(), game, 0));
-            assertThrows(BindException.class, () -> Relay.start(login, taken.getLocalPort(), 0));
-            assertThrows(BindException.class, () -> Relay.start(login, game, taken.getLocalPort()));
+            assertThrows(BindException.class, () -> relay.start(taken.getLocalPort(), game, 0));
+            assertThrows(BindException.class, () -> relay.start(login, taken.getLocalPort(), 0));
+            assertThrows(BindException.class, () -> relay.start(login, game, taken.getLocalPort()));
             // les ports ouverts avant l'échec sont libérés
             new ServerSocket(login, 5, InetAddress.getByName("127.0.0.1")).close();
             new ServerSocket(game, 5, InetAddress.getByName("127.0.0.1")).close();
@@ -228,18 +263,18 @@ class RelayTest {
 
     @Test
     void portsListenOnlyOnThisComputer() throws IOException {
-        listeners = Relay.start(0, 0, 0);
+        listeners = relay.start(0, 0, 0);
         assertTrue(listeners.login().getInetAddress().isLoopbackAddress());
         assertTrue(listeners.game().getInetAddress().isLoopbackAddress());
         assertTrue(listeners.http().getAddress().getAddress().isLoopbackAddress());
-        assertEquals(14500, Relay.LOGIN_PORT);
-        assertEquals(15555, Relay.GAME_PORT);
-        assertEquals(18080, Relay.HTTP_PORT);
+        assertEquals(14500, RelayServer.LOGIN_PORT);
+        assertEquals(15555, RelayServer.GAME_PORT);
+        assertEquals(18080, RelayServer.HTTP_PORT);
     }
 
     @Test
     void closedListenersRefuseConnections() throws Exception {
-        Relay.Listeners closed = Relay.start(0, 0, 0);
+        RelayServer.Listeners closed = relay.start(0, 0, 0);
         int login = closed.login().getLocalPort();
         int game = closed.game().getLocalPort();
         int http = closed.http().getAddress().getPort();
@@ -270,19 +305,18 @@ class RelayTest {
             assertEquals("usage: Relay <https://server> [--update-client] <client command...>" + System.lineSeparator(),
                     error.toString(), String.join(" ", arguments));
         }
-        assertFalse(Files.exists(Relay.LOG_FILE));
+        assertFalse(Files.exists(LOG_FILE));
     }
 
     @Test
     void relayStartsTheClientAndEndsWithIt() throws Exception {
-        Relay.log("line of the previous run");
+        relayLog.log("line of the previous run");
         String java = ProcessHandle.current().info().command().orElseThrow();
         Path script = Files.writeString(directory.resolve("Client.java"),
                 "class Client { public static void main(String[] a) throws Exception {"
-                + " try (var s = new java.net.Socket(\"127.0.0.1\", " + Relay.LOGIN_PORT + ")) { }"
+                + " try (var s = new java.net.Socket(\"127.0.0.1\", " + RelayServer.LOGIN_PORT + ")) { }"
                 + " System.exit(a.length == 1 && a[0].equals(\"loader.swf\") ? 7 : 1); } }");
         assertEquals(7, Relay.run(new String[] {site.address() + "/", java, script.toString(), "loader.swf"}));
-        assertEquals(site.address(), Relay.server);
         String log = log();
         assertFalse(log.contains("line of the previous run"), log);
         assertTrue(log.contains("Relay ready for " + site.address() + System.lineSeparator()), log);
@@ -296,7 +330,7 @@ class RelayTest {
     @Test
     void clientStartsEvenWhenAnotherRelayHoldsThePorts() throws Exception {
         String java = ProcessHandle.current().info().command().orElseThrow();
-        try (ServerSocket taken = new ServerSocket(Relay.GAME_PORT, 5, InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket taken = new ServerSocket(RelayServer.GAME_PORT, 5, InetAddress.getByName("127.0.0.1"))) {
             assertEquals(0, Relay.run(new String[] {site.address(), java, "--version"}));
         }
         assertTrue(log().contains("Relay not started, a port is already in use (client already open?)"), log());
@@ -306,14 +340,14 @@ class RelayTest {
 
     @Test
     void relayAloneSaysWhenItIsReadyAndStopsWithItsInput() throws Exception {
-        Relay.log("line of the previous run");
+        relayLog.log("line of the previous run");
         PipedOutputStream uplauncher = new PipedOutputStream();
         PipedInputStream input = new PipedInputStream(uplauncher);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         CompletableFuture<Integer> code = new CompletableFuture<>();
         Thread.ofVirtual().start(() -> {
             try {
-                code.complete(Relay.serve(input, new PrintStream(output, true)));
+                code.complete(new Relay(site.address(), relayLog).serve(input, new PrintStream(output, true)));
             } catch (Throwable e) {
                 code.completeExceptionally(e);
             }
@@ -322,7 +356,7 @@ class RelayTest {
         assertEquals("READY" + System.lineSeparator(), output.toString());
         assertFalse(log().contains("line of the previous run"), log());
         // tant que l'entrée est ouverte, le relais tourne
-        try (Socket client = new Socket(InetAddress.getByName("127.0.0.1"), Relay.LOGIN_PORT)) {
+        try (Socket client = new Socket(InetAddress.getByName("127.0.0.1"), RelayServer.LOGIN_PORT)) {
             assertEquals("/ws/login", site.nextConnection().path);
         }
         uplauncher.write("ignored".getBytes());
@@ -336,10 +370,10 @@ class RelayTest {
 
     @Test
     void secondRelayAloneSaysThePortIsInUse() throws Exception {
-        Relay.log("line of the previous run");
+        relayLog.log("line of the previous run");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        try (ServerSocket taken = new ServerSocket(Relay.HTTP_PORT, 5, InetAddress.getByName("127.0.0.1"))) {
-            assertEquals(3, Relay.serve(InputStream.nullInputStream(), new PrintStream(output, true)));
+        try (ServerSocket taken = new ServerSocket(RelayServer.HTTP_PORT, 5, InetAddress.getByName("127.0.0.1"))) {
+            assertEquals(3, new Relay(site.address(), relayLog).serve(InputStream.nullInputStream(), new PrintStream(output, true)));
         }
         assertEquals("PORT_IN_USE" + System.lineSeparator(), output.toString());
         assertTrue(log().contains("Relay not started, a port is already in use (another client open?)"), log());
@@ -399,12 +433,13 @@ class RelayTest {
         });
         lang.start();
         try {
-            Relay.server = "http://127.0.0.1:" + lang.getAddress().getPort();
-            listeners = Relay.start(0, 0, 0);
-            String relay = "http://127.0.0.1:" + listeners.http().getAddress().getPort();
+            String address = "http://127.0.0.1:" + lang.getAddress().getPort();
+            relay = relayTo(address);
+            listeners = relay.start(0, 0, 0);
+            String local = "http://127.0.0.1:" + listeners.http().getAddress().getPort();
             HttpClient http = HttpClient.newHttpClient();
 
-            HttpResponse<String> found = http.send(HttpRequest.newBuilder(URI.create(relay + "/dofus/lang/a%20b.txt?x=1"))
+            HttpResponse<String> found = http.send(HttpRequest.newBuilder(URI.create(local + "/dofus/lang/a%20b.txt?x=1"))
                     .build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             assertEquals(200, found.statusCode());
             assertEquals("&f=fr,é", found.body());
@@ -413,7 +448,7 @@ class RelayTest {
             assertEquals(List.of("/dofus/lang/a%20b.txt"), requests);
             assertFalse(log().contains("200 for"), log());
 
-            HttpResponse<String> empty = http.send(HttpRequest.newBuilder(URI.create(relay + "/dofus/empty")).build(),
+            HttpResponse<String> empty = http.send(HttpRequest.newBuilder(URI.create(local + "/dofus/empty")).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, empty.statusCode());
             assertEquals("", empty.body());
@@ -421,14 +456,14 @@ class RelayTest {
             // réponse sans corps, et non un corps vide envoyé par morceaux
             assertTrue(empty.headers().firstValue("Transfer-Encoding").isEmpty());
 
-            HttpResponse<String> missing = http.send(HttpRequest.newBuilder(URI.create(relay + "/dofus/missing")).build(),
+            HttpResponse<String> missing = http.send(HttpRequest.newBuilder(URI.create(local + "/dofus/missing")).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(404, missing.statusCode());
             assertEquals("gone", missing.body());
-            assertTrue(log().contains("404 for " + Relay.server + "/dofus/missing"), log());
+            assertTrue(log().contains("404 for " + address + "/dofus/missing"), log());
 
             // hors de /dofus/, rien n'est relayé
-            assertEquals(404, http.send(HttpRequest.newBuilder(URI.create(relay + "/api/oidc")).build(),
+            assertEquals(404, http.send(HttpRequest.newBuilder(URI.create(local + "/api/oidc")).build(),
                     HttpResponse.BodyHandlers.ofString()).statusCode());
             assertEquals(3, requests.size());
         } finally {
@@ -457,14 +492,15 @@ class RelayTest {
         });
         lang.start();
         try {
-            Relay.server = "http://127.0.0.1:" + lang.getAddress().getPort();
-            listeners = Relay.start(0, 0, 0);
-            String relay = "http://127.0.0.1:" + listeners.http().getAddress().getPort();
+            String address = "http://127.0.0.1:" + lang.getAddress().getPort();
+            relay = relayTo(address);
+            listeners = relay.start(0, 0, 0);
+            String local = "http://127.0.0.1:" + listeners.http().getAddress().getPort();
             HttpClient http = HttpClient.newHttpClient();
             CompletableFuture<HttpResponse<String>> first = http.sendAsync(
-                    HttpRequest.newBuilder(URI.create(relay + "/dofus/lang/a.txt")).build(), HttpResponse.BodyHandlers.ofString());
+                    HttpRequest.newBuilder(URI.create(local + "/dofus/lang/a.txt")).build(), HttpResponse.BodyHandlers.ofString());
             CompletableFuture<HttpResponse<String>> second = http.sendAsync(
-                    HttpRequest.newBuilder(URI.create(relay + "/dofus/lang/b.txt")).build(), HttpResponse.BodyHandlers.ofString());
+                    HttpRequest.newBuilder(URI.create(local + "/dofus/lang/b.txt")).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals("together", first.get().body());
             assertEquals("together", second.get().body());
         } finally {
@@ -475,10 +511,10 @@ class RelayTest {
     @Test
     void unreachableSiteForALangFileIsLogged() throws Exception {
         site.close();
-        listeners = Relay.start(0, 0, 0);
-        String relay = "http://127.0.0.1:" + listeners.http().getAddress().getPort();
+        listeners = relay.start(0, 0, 0);
+        String local = "http://127.0.0.1:" + listeners.http().getAddress().getPort();
         assertThrows(IOException.class, () -> HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create(relay + "/dofus/lang/x.txt")).build(), HttpResponse.BodyHandlers.ofString()));
+                HttpRequest.newBuilder(URI.create(local + "/dofus/lang/x.txt")).build(), HttpResponse.BodyHandlers.ofString()));
         assertTrue(waitForLog("Cannot fetch file from " + site.address()), log());
     }
 
@@ -490,7 +526,7 @@ class RelayTest {
                 Socket local = new Socket(InetAddress.getByName("127.0.0.1"), server.getLocalPort());
                 Socket client = server.accept()) {
             FakeWebSocket remote = new FakeWebSocket();
-            Relay.ToClient game = new Relay.ToClient(client, false);
+            ClientWriter game = new ClientWriter(client, null, relayLog);
             assertNull(game.onBinary(remote, ByteBuffer.wrap("xxGTM|1yy".getBytes(), 2, 5), true));
             assertEquals("GTM|1", read(local, 5));
             assertEquals(List.of("request 1"), remote.calls);
@@ -509,7 +545,7 @@ class RelayTest {
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
                 Socket local = new Socket(InetAddress.getByName("127.0.0.1"), server.getLocalPort());
                 Socket client = server.accept()) {
-            new Relay.ToClient(client, true).onError(new FakeWebSocket(), new IOException("network down"));
+            new ClientWriter(client, new GameAddressRewriter(15555), relayLog).onError(new FakeWebSocket(), new IOException("network down"));
             assertTrue(client.isClosed());
             assertEquals(-1, local.getInputStream().read());
             assertTrue(log().contains("Connection to the server lost"), log());
@@ -522,15 +558,19 @@ class RelayTest {
 
     @Test
     void logLinesStartWithTheTime() throws IOException {
-        Relay.log("first");
-        Relay.log("second");
-        List<String> lines = Files.readAllLines(Relay.LOG_FILE);
+        relayLog.log("first");
+        relayLog.log("second");
+        List<String> lines = Files.readAllLines(LOG_FILE);
         assertEquals(2, lines.size());
         assertTrue(lines.get(0).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})? first"), lines.get(0));
         assertTrue(lines.get(1).endsWith(" second"), lines.get(1));
     }
 
     // ---------- Outils ----------
+
+    RelayServer relayTo(String address) {
+        return new RelayServer(address, siteClient, relayLog);
+    }
 
     static Socket connect(ServerSocket listener) throws IOException {
         Socket socket = new Socket(InetAddress.getByName("127.0.0.1"), listener.getLocalPort());
@@ -559,7 +599,7 @@ class RelayTest {
     static void assertPortsReleased() throws Exception {
         for (int i = 0; ; i++) {
             try {
-                Relay.start().close();
+                new RelayServer("http://127.0.0.1:9", HttpClient.newHttpClient(), new RelayLog(LOG_FILE)).start().close();
                 return;
             } catch (BindException e) {
                 if (i == 40) throw e;
@@ -576,7 +616,7 @@ class RelayTest {
 
     static String log() {
         try {
-            return Files.exists(Relay.LOG_FILE) ? Files.readString(Relay.LOG_FILE) : "";
+            return Files.exists(LOG_FILE) ? Files.readString(LOG_FILE) : "";
         } catch (IOException e) {
             return e.toString();
         }

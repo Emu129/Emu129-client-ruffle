@@ -8,6 +8,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -51,31 +52,38 @@ final class DesktopLogin {
         void browse(URI uri) throws IOException;
     }
 
-    private DesktopLogin() {
+    private final String server;
+    private final HttpClient http;
+    private final RelayLog log;
+
+    DesktopLogin(String server, HttpClient http, RelayLog log) {
+        this.server = server;
+        this.http = http;
+        this.log = log;
     }
 
     /** Les paramètres à ajouter au client, ou aucun. Ne lève jamais : le jeu doit s'ouvrir quoi qu'il arrive. */
-    static List<String> parameters(String server) {
+    List<String> parameters() {
         if (GraphicsEnvironment.isHeadless()) {
-            Relay.log("No Authelia login: no graphical session");
+            log.log("No Authelia login: no graphical session");
             return List.of();
         }
-        return parameters(server, new Screen(), WAIT);
+        return parameters(new Screen(log), WAIT);
     }
 
-    static List<String> parameters(String server, Player player, Duration wait) {
+    List<String> parameters(Player player, Duration wait) {
         try {
-            String label = autheliaLabel(server);
+            String label = autheliaLabel();
             if (label == null) return List.of();
-            Relay.log("Server offers Authelia login, asking the player");
+            log.log("Server offers Authelia login, asking the player");
             if (!player.choosesAuthelia(label)) {
-                Relay.log("Player chose the game password");
+                log.log("Player chose the game password");
                 return List.of();
             }
-            Credentials credentials = loginInBrowser(server, player, wait);
+            Credentials credentials = loginInBrowser(player, wait);
             return credentials == null ? List.of() : flashVars(credentials);
         } catch (Exception | Error e) {
-            Relay.log("Authelia login skipped", e);
+            log.log("Authelia login skipped", e);
             return List.of();
         }
     }
@@ -94,13 +102,13 @@ final class DesktopLogin {
     }
 
     /** Le texte du bouton si le serveur propose Authelia, sinon null. */
-    static String autheliaLabel(String server) {
+    String autheliaLabel() {
         try {
-            HttpResponse<String> response = Relay.HTTP.send(HttpRequest.newBuilder(URI.create(server + "/api/oidc"))
+            HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create(server + "/api/oidc"))
                     .timeout(Duration.ofSeconds(5)).header("Accept", "application/json").GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200 || !response.body().matches("(?s).*\"enabled\"\\s*:\\s*true.*")) {
-                Relay.log("No Authelia login: " + server + "/api/oidc answered " + response.statusCode() + " "
+                log.log("No Authelia login: " + server + "/api/oidc answered " + response.statusCode() + " "
                         + response.body().substring(0, Math.min(120, response.body().length())));
                 return null;
             }
@@ -108,7 +116,7 @@ final class DesktopLogin {
                     .matcher(response.body());
             return label.find() ? label.group(1) : "Se connecter avec Authelia";
         } catch (IOException | RuntimeException e) {
-            Relay.log("No Authelia login: " + e);
+            log.log("No Authelia login: " + e);
             return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -117,7 +125,7 @@ final class DesktopLogin {
     }
 
     /** Ouvre le navigateur et attend le retour du site ; null si le joueur annule ou tarde. */
-    static Credentials loginInBrowser(String server, Player player, Duration wait) throws Exception {
+    Credentials loginInBrowser(Player player, Duration wait) throws Exception {
         String state = randomState();
         CompletableFuture<Credentials> received = new CompletableFuture<>();
         HttpServer callback = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
@@ -129,10 +137,10 @@ final class DesktopLogin {
             player.browse(URI.create(server + "/desktop-login/?port=" + port + "&state=" + state));
             waiting = Waiting.open(received);
             Credentials credentials = received.get(wait.toMillis(), TimeUnit.MILLISECONDS);
-            Relay.log("Authelia login received for " + credentials.username());
+            log.log("Authelia login received for " + credentials.username());
             return credentials;
         } catch (TimeoutException | java.util.concurrent.CancellationException e) {
-            Relay.log("Authelia login cancelled or too slow");
+            log.log("Authelia login cancelled or too slow");
             return null;
         } finally {
             if (waiting != null) waiting.close();
@@ -183,6 +191,12 @@ final class DesktopLogin {
 
     /** Le vrai joueur : une fenêtre pour la question, le navigateur par défaut pour la connexion. */
     static final class Screen implements Player {
+        private final RelayLog log;
+
+        Screen(RelayLog log) {
+            this.log = log;
+        }
+
         @Override
         public boolean choosesAuthelia(String label) throws Exception {
             Object[] options = {label, "Mot de passe du jeu"};
@@ -204,7 +218,7 @@ final class DesktopLogin {
                     Desktop.getDesktop().browse(uri);
                     return;
                 } catch (IOException | UnsupportedOperationException e) {
-                    Relay.log("java.awt.Desktop cannot open the browser, trying the system command: " + e);
+                    log.log("java.awt.Desktop cannot open the browser, trying the system command: " + e);
                 }
             }
             String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);

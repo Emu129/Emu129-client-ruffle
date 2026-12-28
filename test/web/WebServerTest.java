@@ -1,3 +1,5 @@
+package web;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -53,6 +55,9 @@ class WebServerTest {
     Path directory;
     Path site;
     ServerSocket listener;
+    Settings settings;
+    /** Version que le serveur annonce au départ : celle du fichier le plus récent, loader.swf. */
+    static final String VERSION = Long.toString(LOADER_DATE.toEpochMilli(), 36);
     /** Faux serveur Emu129 : port de connexion ou de jeu, et port HTTP du lang. */
     ServerSocket emu;
     HttpServer lang;
@@ -103,17 +108,9 @@ class WebServerTest {
         });
         lang.start();
 
-        WebServer.settings = new WebServer.Settings("127.0.0.1", emu.getLocalPort(), emu.getLocalPort(),
+        settings = new Settings("127.0.0.1", emu.getLocalPort(), emu.getLocalPort(),
                 lang.getAddress().getPort(), "game.test", "127.0.0.1", 8000);
-        WebServer.open(site);
-        listener = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-        Thread.ofVirtual().start(() -> {
-            try {
-                WebServer.serve(listener);
-            } catch (IOException e) {
-                // écoute fermée à la fin du test
-            }
-        });
+        listener = serve(site);
     }
 
     @AfterEach
@@ -127,8 +124,8 @@ class WebServerTest {
 
     @Test
     void settingsHaveDefaults() {
-        WebServer.Settings settings = WebServer.Settings.from(name -> null);
-        assertEquals(new WebServer.Settings("127.0.0.1", 450, 5555, 8080, "127.0.0.1", "127.0.0.1", 8000), settings);
+        Settings settings = Settings.from(name -> null);
+        assertEquals(new Settings("127.0.0.1", 450, 5555, 8080, "127.0.0.1", "127.0.0.1", 8000), settings);
     }
 
     @Test
@@ -136,14 +133,14 @@ class WebServerTest {
         Map<String, String> environment = Map.of("EMU_HOST", " emu-server ", "EMU_LOGIN_PORT", "1", "EMU_GAME_PORT",
                 "65535", "EMU_HTTP_PORT", "81", "EMU_PUBLIC_ADDRESS", "play.example.org", "BIND_ADDRESS", "0.0.0.0",
                 "PORT", "9000");
-        assertEquals(new WebServer.Settings("emu-server", 1, 65_535, 81, "play.example.org", "0.0.0.0", 9000),
-                WebServer.Settings.from(environment::get));
+        assertEquals(new Settings("emu-server", 1, 65_535, 81, "play.example.org", "0.0.0.0", 9000),
+                Settings.from(environment::get));
     }
 
     @Test
     void blankSettingKeepsItsDefault() {
-        assertEquals(450, WebServer.Settings.from(name -> "  ").loginPort());
-        assertEquals("127.0.0.1", WebServer.Settings.from(name -> "").emuHost());
+        assertEquals(450, Settings.from(name -> "  ").loginPort());
+        assertEquals("127.0.0.1", Settings.from(name -> "").emuHost());
     }
 
     @Test
@@ -151,44 +148,53 @@ class WebServerTest {
         for (String value : new String[] {"0", "65536", "123456", "12a", "-1"}) {
             Map<String, String> environment = Map.of("EMU_GAME_PORT", value);
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                    () -> WebServer.Settings.from(environment::get), value);
+                    () -> Settings.from(environment::get), value);
             assertEquals("EMU_GAME_PORT is invalid: " + value, e.getMessage());
         }
         for (String value : new String[] {"a b", "host/path", "\"quoted\"", "h:1"}) {
             Map<String, String> environment = Map.of("EMU_PUBLIC_ADDRESS", value);
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                    () -> WebServer.Settings.from(environment::get), value);
+                    () -> Settings.from(environment::get), value);
             assertEquals("EMU_PUBLIC_ADDRESS is invalid: " + value, e.getMessage());
         }
     }
 
     @Test
     void directoryWithoutIndexIsRefused() {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> WebServer.open(directory));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new WebServer(directory, settings));
         assertEquals("index.html missing from " + directory.toAbsolutePath().normalize(), e.getMessage());
     }
 
     @Test
     void versionIsTheLatestDateOfTheRebuiltFiles() throws IOException {
-        assertEquals(Long.toString(LOADER_DATE.toEpochMilli(), 36), WebServer.version);
+        assertEquals(VERSION, new StaticFiles(site).version());
         Files.delete(site.resolve("client/loader.swf"));
-        assertEquals(Long.toString(CORE_DATE.toEpochMilli(), 36), WebServer.version());
+        assertEquals(Long.toString(CORE_DATE.toEpochMilli(), 36), new StaticFiles(site).version());
         Files.delete(site.resolve("client/modules/core.swf"));
-        assertEquals(Long.toString(INDEX_DATE.toEpochMilli(), 36), WebServer.version());
+        assertEquals(Long.toString(INDEX_DATE.toEpochMilli(), 36), new StaticFiles(site).version());
     }
 
     @Test
-    void openForgetsWhatWasComputedForThePreviousDirectory() throws IOException {
+    void twoServersRunInTheSameProcess() throws IOException {
         get("/client-manifest.txt");
         get("/ruffle/ruffle.js", "Accept-Encoding: gzip");
-        assertFalse(WebServer.COMPRESSED.isEmpty());
         Path other = directory.resolve("other");
         Files.createDirectories(other.resolve("client"));
+        Files.createDirectories(other.resolve("ruffle"));
         Files.writeString(other.resolve("index.html"), "other");
         Files.writeString(other.resolve("client/only.txt"), "only");
-        WebServer.open(other);
-        assertTrue(WebServer.COMPRESSED.isEmpty());
-        assertEquals(sha256("only".getBytes()) + " 4 only.txt\n", get("/client-manifest.txt").text());
+        Files.writeString(other.resolve("ruffle/ruffle.js"), "other script");
+        ServerSocket first = listener;
+        try (ServerSocket second = serve(other)) {
+            listener = second;
+            assertEquals("other", get("/").text());
+            assertEquals(sha256("only".getBytes()) + " 4 only.txt\n", get("/client-manifest.txt").text());
+            assertEquals("other script", new String(gunzip(get("/ruffle/ruffle.js", "Accept-Encoding: gzip").body)));
+        } finally {
+            listener = first;
+        }
+        assertEquals("loader", get("/client/loader.swf").text());
+        assertEquals(SCRIPT, new String(gunzip(get("/ruffle/ruffle.js", "Accept-Encoding: gzip").body)));
     }
 
     // ---------- Fichiers ----------
@@ -297,7 +303,7 @@ class WebServerTest {
     @Test
     void versionedPathsAndWasmAreKeptByTheBrowser() throws IOException {
         String kept = "public, max-age=31536000, immutable";
-        Response versioned = get("/v/" + WebServer.version + "/client/loader.swf");
+        Response versioned = get("/v/" + VERSION + "/client/loader.swf");
         assertEquals("loader", versioned.text());
         assertEquals(kept, versioned.header("cache-control"));
         assertEquals(kept, get("/ruffle/core.wasm").header("cache-control"));
@@ -320,7 +326,7 @@ class WebServerTest {
         assertEquals("HTTP/1.1 200 OK", changed.status);
         assertEquals("loader", changed.text());
 
-        Response versioned = getRaw("GET /v/" + WebServer.version + "/client/loader.swf HTTP/1.1\r\n"
+        Response versioned = getRaw("GET /v/" + VERSION + "/client/loader.swf HTTP/1.1\r\n"
                 + "If-Modified-Since: Wed, 4 Mar 2026 05:06:07 GMT\r\nConnection: close\r\n\r\n", false);
         assertEquals("public, max-age=31536000, immutable", versioned.header("cache-control"));
     }
@@ -368,14 +374,14 @@ class WebServerTest {
         expected.put("ruffle.js.map", "application/json");
         expected.put("relay.tar.gz", "application/octet-stream");
         expected.put("noextension", "application/octet-stream");
-        expected.forEach((name, type) -> assertEquals(type, WebServer.contentType(name), name));
+        expected.forEach((name, type) -> assertEquals(type, Http.contentType(name), name));
     }
 
     @Test
     void settingsScriptGivesTheGameAddressAndTheVersion() throws IOException {
         Response response = get("/settings.js");
         assertEquals("window.settings = { gameAddress: \"game.test\", gamePort: " + emu.getLocalPort() + ", version: \""
-                + WebServer.version + "\" };\n", response.text());
+                + VERSION + "\" };\n", response.text());
         assertEquals("text/javascript; charset=utf-8", response.header("content-type"));
         assertEquals("no-cache", response.header("cache-control"));
     }
@@ -421,21 +427,21 @@ class WebServerTest {
     @Test
     void readLineStopsAtTheEndOfLine() throws IOException {
         InputStream in = new ByteArrayInputStream("first\r\nsecond\n\nlast".getBytes(StandardCharsets.ISO_8859_1));
-        assertEquals("first", WebServer.readLine(in));
-        assertEquals("second", WebServer.readLine(in));
-        assertEquals("", WebServer.readLine(in));
-        assertEquals("last", WebServer.readLine(in));
-        assertNull(WebServer.readLine(in));
+        assertEquals("first", Http.readLine(in));
+        assertEquals("second", Http.readLine(in));
+        assertEquals("", Http.readLine(in));
+        assertEquals("last", Http.readLine(in));
+        assertNull(Http.readLine(in));
     }
 
     @Test
     void tooLongLineIsRefused() throws IOException {
-        byte[] longest = new byte[WebServer.MAX_LINE + 1];
+        byte[] longest = new byte[Http.MAX_LINE + 1];
         Arrays.fill(longest, (byte) 'a');
-        longest[WebServer.MAX_LINE] = '\n';
-        assertEquals(WebServer.MAX_LINE, WebServer.readLine(new ByteArrayInputStream(longest)).length());
-        longest[WebServer.MAX_LINE] = 'a';
-        IOException e = assertThrows(IOException.class, () -> WebServer.readLine(new ByteArrayInputStream(longest)));
+        longest[Http.MAX_LINE] = '\n';
+        assertEquals(Http.MAX_LINE, Http.readLine(new ByteArrayInputStream(longest)).length());
+        longest[Http.MAX_LINE] = 'a';
+        IOException e = assertThrows(IOException.class, () -> Http.readLine(new ByteArrayInputStream(longest)));
         assertEquals("line too long", e.getMessage());
     }
 
@@ -534,29 +540,29 @@ class WebServerTest {
 
     @Test
     void rangeStartReadsOnlyAnOpenRange() {
-        assertEquals(0, WebServer.rangeStart(null));
-        assertEquals(1024, WebServer.rangeStart("bytes=1024-"));
-        assertEquals(7, WebServer.rangeStart("bytes=7-"));
-        assertEquals(123_456_789_012_345L, WebServer.rangeStart("bytes=123456789012345-"));
-        assertEquals(0, WebServer.rangeStart("bytes=1234567890123456-"));
-        assertEquals(0, WebServer.rangeStart("bytes=10-20"));
-        assertEquals(0, WebServer.rangeStart("bytes=-10"));
-        assertEquals(0, WebServer.rangeStart("items=10-"));
+        assertEquals(0, ClientArchive.rangeStart(null));
+        assertEquals(1024, ClientArchive.rangeStart("bytes=1024-"));
+        assertEquals(7, ClientArchive.rangeStart("bytes=7-"));
+        assertEquals(123_456_789_012_345L, ClientArchive.rangeStart("bytes=123456789012345-"));
+        assertEquals(0, ClientArchive.rangeStart("bytes=1234567890123456-"));
+        assertEquals(0, ClientArchive.rangeStart("bytes=10-20"));
+        assertEquals(0, ClientArchive.rangeStart("bytes=-10"));
+        assertEquals(0, ClientArchive.rangeStart("items=10-"));
     }
 
     @Test
     void tarPaddingCompletesTheLastBlock() {
-        assertEquals(0, WebServer.tarPadding(0));
-        assertEquals(511, WebServer.tarPadding(1));
-        assertEquals(1, WebServer.tarPadding(511));
-        assertEquals(0, WebServer.tarPadding(512));
-        assertEquals(511, WebServer.tarPadding(513));
-        assertEquals(0, WebServer.tarPadding(1L << 40));
+        assertEquals(0, ClientArchive.tarPadding(0));
+        assertEquals(511, ClientArchive.tarPadding(1));
+        assertEquals(1, ClientArchive.tarPadding(511));
+        assertEquals(0, ClientArchive.tarPadding(512));
+        assertEquals(511, ClientArchive.tarPadding(513));
+        assertEquals(0, ClientArchive.tarPadding(1L << 40));
     }
 
     @Test
     void tarHeaderIsAUstarHeader() throws IOException {
-        byte[] header = WebServer.tarHeader("clips/é.swf", 0x1234567);
+        byte[] header = ClientArchive.tarHeader("clips/é.swf", 0x1234567);
         assertEquals(512, header.length);
         assertEquals("clips/é.swf", new String(header, 0, 12, StandardCharsets.UTF_8));
         assertEquals(0, header[12]);
@@ -576,8 +582,8 @@ class WebServerTest {
     void tarHeaderRefusesAPathLongerThanItsField() throws IOException {
         String longest = "d/".repeat(48) + "é.s";    // 100 octets en UTF-8
         assertEquals(100, longest.getBytes(StandardCharsets.UTF_8).length);
-        assertEquals(longest, new String(WebServer.tarHeader(longest, 1), 0, 100, StandardCharsets.UTF_8));
-        IOException e = assertThrows(IOException.class, () -> WebServer.tarHeader(longest + "f", 1));
+        assertEquals(longest, new String(ClientArchive.tarHeader(longest, 1), 0, 100, StandardCharsets.UTF_8));
+        IOException e = assertThrows(IOException.class, () -> ClientArchive.tarHeader(longest + "f", 1));
         assertEquals("path too long for the archive: " + longest + "f", e.getMessage());
     }
 
@@ -657,7 +663,7 @@ class WebServerTest {
 
     @Test
     void acceptKeyFollowsTheWebSocketStandard() throws IOException {
-        assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", WebServer.acceptKey("dGhlIHNhbXBsZSBub25jZQ=="));
+        assertEquals("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", WebSocketRelay.acceptKey("dGhlIHNhbXBsZSBub25jZQ=="));
     }
 
     @Test
@@ -774,7 +780,7 @@ class WebServerTest {
         negative.write(new byte[] {(byte) 0x82, (byte) 0xff, (byte) 0x80, 0, 0, 0, 0, 0, 0, 1});
         for (byte[] frame : new byte[][] {unmasked, tooLarge.toByteArray(), negative.toByteArray()}) {
             ByteArrayOutputStream toServer = new ByteArrayOutputStream();
-            IOException e = assertThrows(IOException.class, () -> WebServer.toServer(
+            IOException e = assertThrows(IOException.class, () -> WebSocketRelay.toServer(
                     new DataInputStream(new ByteArrayInputStream(frame)), toServer, new ByteArrayOutputStream()));
             assertEquals("frame refused", e.getMessage());
             assertEquals(0, toServer.size());
@@ -790,9 +796,9 @@ class WebServerTest {
 
     @Test
     void largestFrameIsAccepted() throws IOException {
-        byte[] largest = filled(WebServer.MAX_FRAME, 'x');
+        byte[] largest = filled(WebSocketRelay.MAX_FRAME, 'x');
         ByteArrayOutputStream toServer = new ByteArrayOutputStream();
-        WebServer.toServer(new DataInputStream(new ByteArrayInputStream(masked(0x82, largest))), toServer,
+        WebSocketRelay.toServer(new DataInputStream(new ByteArrayInputStream(masked(0x82, largest))), toServer,
                 new ByteArrayOutputStream());
         assertArrayEquals(largest, toServer.toByteArray());
     }
@@ -802,7 +808,7 @@ class WebServerTest {
         byte[] frame = masked(0x82, "hello".getBytes());
         for (int length = 1; length < frame.length; length++) {
             byte[] truncated = Arrays.copyOf(frame, length);
-            assertThrows(EOFException.class, () -> WebServer.toServer(
+            assertThrows(EOFException.class, () -> WebSocketRelay.toServer(
                     new DataInputStream(new ByteArrayInputStream(truncated)), new ByteArrayOutputStream(),
                     new ByteArrayOutputStream()), "length " + length);
         }
@@ -824,7 +830,7 @@ class WebServerTest {
         // Le serveur de jeu reçoit chaque trame tout de suite, sans attendre la suivante.
         OutputStream toServer = new BufferedOutputStream(gameServer, 1024);
         ByteArrayOutputStream toBrowser = new ByteArrayOutputStream();
-        WebServer.toServer(new DataInputStream(new ByteArrayInputStream(frames.toByteArray())), toServer, toBrowser);
+        WebSocketRelay.toServer(new DataInputStream(new ByteArrayInputStream(frames.toByteArray())), toServer, toBrowser);
         assertEquals("data", gameServer.toString());
         assertArrayEquals(new byte[] {(byte) 0x8A, 1, 'p'}, toBrowser.toByteArray());
     }
@@ -870,9 +876,23 @@ class WebServerTest {
 
     // ---------- Outils ----------
 
+    /** Lance un serveur pour ce dossier, sur un port libre ; il s'arrête quand l'écoute se ferme. */
+    ServerSocket serve(Path root) throws IOException {
+        WebServer server = new WebServer(root, settings);
+        ServerSocket opened = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        Thread.ofVirtual().start(() -> {
+            try {
+                server.serve(opened);
+            } catch (IOException e) {
+                // écoute fermée à la fin du test
+            }
+        });
+        return opened;
+    }
+
     static byte[] frame(int code, int length) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        WebServer.writeFrame(out, code, filled(length, 'f'));
+        WebSocketRelay.writeFrame(out, code, filled(length, 'f'));
         return out.toByteArray();
     }
 
@@ -951,10 +971,10 @@ class WebServerTest {
     }
 
     static Response readResponse(InputStream in, boolean withBody) throws IOException {
-        String status = WebServer.readLine(in);
+        String status = Http.readLine(in);
         Map<String, String> headers = new HashMap<>();
         String line;
-        while (!(line = WebServer.readLine(in)).isEmpty()) {
+        while (!(line = Http.readLine(in)).isEmpty()) {
             int colon = line.indexOf(':');
             assertNull(headers.put(line.substring(0, colon).toLowerCase(), line.substring(colon + 1).trim()), line);
         }

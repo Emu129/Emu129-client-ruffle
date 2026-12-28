@@ -55,7 +55,7 @@ class ClientUpdaterTest {
 
     @BeforeEach
     void start() throws IOException {
-        Files.deleteIfExists(Relay.LOG_FILE);
+        Files.deleteIfExists(RelayTest.LOG_FILE);
         client = Files.createDirectories(directory.resolve("client"));
         site = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
         site.createContext("/client-manifest.txt", exchange -> {
@@ -85,7 +85,8 @@ class ClientUpdaterTest {
             exchange.close();
         });
         site.start();
-        updater = new ClientUpdater("http://127.0.0.1:" + site.getAddress().getPort(), client, HttpClient.newHttpClient());
+        updater = new ClientUpdater("http://127.0.0.1:" + site.getAddress().getPort(), client, HttpClient.newHttpClient(),
+                new RelayLog(RelayTest.LOG_FILE));
     }
 
     @AfterEach
@@ -270,10 +271,12 @@ class ClientUpdaterTest {
 
     @Test
     void fileAddressIsEncoded() throws Exception {
-        ClientUpdater other = new ClientUpdater("https://play.example.org:8443", client, HttpClient.newHttpClient());
+        ClientUpdater other = new ClientUpdater("https://play.example.org:8443", client, HttpClient.newHttpClient(),
+                new RelayLog(RelayTest.LOG_FILE));
         assertEquals("https://play.example.org:8443/client/clips/a%20b%C3%A9%25.swf",
                 other.fileUri("clips/a bé%.swf").toASCIIString());
-        ClientUpdater standard = new ClientUpdater("https://play.example.org", client, HttpClient.newHttpClient());
+        ClientUpdater standard = new ClientUpdater("https://play.example.org", client, HttpClient.newHttpClient(),
+                new RelayLog(RelayTest.LOG_FILE));
         assertEquals(URI.create("https://play.example.org/client/loader.swf"), standard.fileUri("loader.swf"));
     }
 
@@ -369,7 +372,7 @@ class ClientUpdaterTest {
 
     @Test
     void progressWithoutScreenOnlyCounts() {
-        try (ClientUpdater.Progress progress = ClientUpdater.Progress.open(0)) {
+        try (ClientUpdater.Progress progress = ClientUpdater.Progress.open(0, new RelayLog(RelayTest.LOG_FILE))) {
             progress.advance(10);
         }
     }

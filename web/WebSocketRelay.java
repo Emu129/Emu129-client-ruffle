@@ -1,0 +1,132 @@
+package web;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Map;
+
+/** Relaie en TCP, vers le port de connexion ou de jeu du serveur Emu129, une connexion WebSocket du navigateur. */
+final class WebSocketRelay {
+    static final int MAX_FRAME = 1 << 20;
+    static final int TIMEOUT_MS = 10_000;
+
+    private final Settings settings;
+
+    WebSocketRelay(Settings settings) {
+        this.settings = settings;
+    }
+
+    void relay(Socket s, InputStream rawIn, OutputStream out, Map<String, String> headers, String path)
+            throws IOException {
+        int port;
+        switch (path) {
+            case "/ws/login" -> port = settings.loginPort();
+            case "/ws/game" -> port = settings.gamePort();
+            default -> {
+                Http.text(out, 404, "not found");
+                return;
+            }
+        }
+        // Un autre site ouvert dans le même navigateur ne doit pas pouvoir utiliser ce relais.
+        String origin = headers.get("origin");
+        String key = headers.get("sec-websocket-key");
+        if (key == null || origin == null || !origin.replaceFirst("^https?://", "").equalsIgnoreCase(headers.get("host"))) {
+            Http.text(out, 403, "origin refused");
+            return;
+        }
+        String response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n";
+        String protocol = headers.get("sec-websocket-protocol");
+        if (protocol != null) response += "Sec-WebSocket-Protocol: " + protocol.split(",")[0].trim() + "\r\n";
+        out.write((response + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
+        out.flush();
+
+        try (Socket tcp = new Socket()) {
+            try {
+                tcp.connect(new InetSocketAddress(settings.emuHost(), port), TIMEOUT_MS);
+            } catch (IOException e) {
+                Log.log("Emu129 server unreachable at " + settings.emuHost() + ":" + port + ": " + e.getMessage());
+                writeFrame(out, 0x8, new byte[0]);
+                return;
+            }
+            tcp.setTcpNoDelay(true);
+            s.setTcpNoDelay(true);
+            InputStream fromServer = tcp.getInputStream();
+            OutputStream toServer = tcp.getOutputStream();
+            Thread.ofVirtual().start(() -> toBrowser(s, fromServer, out));
+            toServer(new DataInputStream(rawIn), toServer, out);
+        }
+    }
+
+    static String acceptKey(String key) throws IOException {
+        try {
+            return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
+                    .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.ISO_8859_1)));
+        } catch (GeneralSecurityException e) {
+            throw new IOException(e);
+        }
+    }
+
+    static void toBrowser(Socket s, InputStream fromServer, OutputStream out) {
+        byte[] buffer = new byte[65_536];
+        try (s) {
+            int n;
+            while ((n = fromServer.read(buffer)) > 0) writeFrame(out, 0x2, Arrays.copyOf(buffer, n));
+            writeFrame(out, 0x8, new byte[0]);
+        } catch (IOException e) {
+            // une des deux connexions est fermée
+        }
+    }
+
+    static void toServer(DataInputStream in, OutputStream toServer, OutputStream out) throws IOException {
+        while (true) {
+            int b0 = in.read();
+            if (b0 < 0) return;
+            int b1 = in.readUnsignedByte();
+            int code = b0 & 0x0f;
+            long length = b1 & 0x7f;
+            if (length == 126) length = in.readUnsignedShort();
+            else if (length == 127) length = in.readLong();
+            if (length < 0 || length > MAX_FRAME || (b1 & 0x80) == 0) throw new IOException("frame refused");
+            byte[] mask = new byte[4];
+            in.readFully(mask);
+            byte[] d = new byte[(int) length];
+            in.readFully(d);
+            for (int i = 0; i < d.length; i++) d[i] ^= mask[i % 4];
+            if (code == 0x8) return;
+            if (code == 0x9) writeFrame(out, 0xA, d);
+            else if (code <= 0x2) {
+                toServer.write(d);
+                toServer.flush();
+            }
+        }
+    }
+
+    static void writeFrame(OutputStream out, int code, byte[] d) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream(d.length + 10);
+        b.write(0x80 | code);
+        if (d.length < 126) b.write(d.length);
+        else if (d.length < 65_536) {
+            b.write(126);
+            b.write(d.length >> 8);
+            b.write(d.length);
+        } else {
+            b.write(127);
+            for (int i = 7; i >= 0; i--) b.write((int) ((long) d.length >> (8 * i)));
+        }
+        b.write(d);
+        synchronized (out) {
+            out.write(b.toByteArray());
+            out.flush();
+        }
+    }
+}

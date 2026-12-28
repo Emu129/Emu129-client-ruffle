@@ -192,8 +192,8 @@ jobs:
           cp -R dist/client "$test/site/client"
           cp -R dist/client "$test/client"
           echo '<!doctype html>' > "$test/site/index.html"
-          javac --release 25 -d "$test/classes" web/WebServer.java
-          PORT=8765 java -cp "$test/classes" WebServer "$test/site" &
+          javac --release 25 -d "$test/classes" web/*.java
+          PORT=8765 java -cp "$test/classes" web.WebServer "$test/site" &
           server=$!
           curl -fsS --retry 10 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8765/client-manifest.txt
           echo broken >> "$test/client/loader.swf"
