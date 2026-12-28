@@ -64,6 +64,8 @@ jobs:
       run:
         shell: bash
     steps:
+      # Le patch ne s'applique qu'à des fins de ligne Unix, que Git remplacerait sous Windows.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
         with:
           path: emu129
