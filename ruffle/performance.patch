@@ -261,7 +261,7 @@ index a1f52a70..58d7d13b 100644
  
      pub const BUTTON_EVENT_FLAGS: ClipEventFlag = ClipEventFlag::from_bits_truncate(
 diff --git a/core/src/player.rs b/core/src/player.rs
-index 2ff44500..421ef9b6 100644
+index 2ff44500..8bf4a825 100644
 --- a/core/src/player.rs
 +++ b/core/src/player.rs
 @@ -3,6 +3,7 @@ use crate::avm_rng::AvmRng;
@@ -330,15 +330,27 @@ index 2ff44500..421ef9b6 100644
          // Update mouse cursor if it has changed.
          if new_cursor != self.mouse_cursor {
              self.mouse_cursor = new_cursor;
-@@ -2027,6 +2056,7 @@ impl Player {
+@@ -2027,6 +2056,19 @@ impl Player {
              return;
          }
  
 +        self.needs_idle_mouse_pick = true;
++
++        // The collector only runs as fast as new objects are allocated, but a few dropped objects can
++        // retain many megabytes (movies, sounds, textures). Make sure that a whole cycle completes
++        // regularly, even when the content allocates little.
++        const GC_CYCLE_SECONDS: f64 = 20.0;
++        let frames_per_cycle = (self.frame_rate() * GC_CYCLE_SECONDS).max(1.0);
++        {
++            let gc_arena = self.gc_arena.borrow();
++            let metrics = gc_arena.metrics();
++            metrics.adjust_debt(metrics.total_gc_count() as f64 / frames_per_cycle);
++        }
++
          self.update(|context| {
              // TODO: Is this order correct?
              run_all_phases_avm2(context);
-@@ -2246,6 +2276,15 @@ impl Player {
+@@ -2246,6 +2288,15 @@ impl Player {
                  }
                  // Event handler method call (e.g. onEnterFrame).
                  ActionType::Method { object, name, args } => {
@@ -354,7 +366,7 @@ index 2ff44500..421ef9b6 100644
                      Avm1::run_stack_frame_for_method(action.clip, object, name, &args, context);
                  }
  
-@@ -3108,6 +3147,7 @@ impl PlayerBuilder {
+@@ -3108,6 +3159,7 @@ impl PlayerBuilder {
                  mouse_position: Point::ZERO,
                  mouse_cursor: MouseCursor::Arrow,
                  mouse_cursor_needs_check: false,
