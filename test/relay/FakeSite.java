@@ -73,7 +73,9 @@ final class FakeSite implements AutoCloseable {
             }
         }
 
+        /** Ferme comme le vrai serveur : une trame de fin, puis la connexion. */
         void close() throws IOException {
+            socket.getOutputStream().write(new byte[] {(byte) 0x88, 0});
             socket.close();
         }
     }
