@@ -2,7 +2,9 @@ package relay;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.InetAddress;
@@ -62,25 +64,30 @@ public class Relay {
 
     static String server;
 
+    static final String USAGE = "usage: Relay <https://server> [--update-client] <client command...>";
+
     public static void main(String[] args) throws Exception {
+        System.exit(run(args));
+    }
+
+    /** Fait tout le travail du relais et rend le code de sortie du programme. */
+    static int run(String[] args) throws IOException, InterruptedException {
         if (args.length < 2 || !args[0].matches("https?://[A-Za-z0-9.-]+(:[0-9]+)?/?")) {
-            System.err.println("usage: Relay <https://server> [--update-client] <client command...>");
-            System.exit(2);
+            System.err.println(USAGE);
+            return 2;
         }
         server = args[0].replaceFirst("/$", "");
-        if (args[1].equals("--serve")) {
-            serve();
-            return;
-        }
+        if (args[1].equals("--serve")) return serve(System.in, System.out);
         boolean updateClient = args[1].equals("--update-client");
         List<String> command = List.copyOf(Arrays.asList(args).subList(updateClient ? 2 : 1, args.length));
         if (command.isEmpty()) {
-            System.err.println("usage: Relay <https://server> [--update-client] <client command...>");
-            System.exit(2);
+            System.err.println(USAGE);
+            return 2;
         }
         Files.deleteIfExists(LOG_FILE);
+        Listeners listeners = null;
         try {
-            start();
+            listeners = start();
             log("Relay ready for " + server);
             // Seulement ici : si un port est déjà pris, un client tourne peut-être déjà dans ce dossier.
             if (updateClient) new ClientUpdater(server, Path.of(""), HTTP).update();
@@ -89,28 +96,35 @@ public class Relay {
             // le relais du client déjà ouvert.
             log("Relay not started, a port is already in use (client already open?)", e);
         }
-        // Connexion par Authelia si le serveur la propose et que le joueur la choisit (EMU129-90). Elle ne dépend pas
-        // des ports du relais : elle marche aussi quand un autre client tient déjà le relais.
-        command = DesktopLogin.withParameters(command, DesktopLogin.parameters(server));
-        Process client = new ProcessBuilder(withFrameRate(command)).inheritIO().start();
-        System.exit(client.waitFor());
+        try {
+            // Connexion par Authelia si le serveur la propose et que le joueur la choisit (EMU129-90). Elle ne dépend
+            // pas des ports du relais : elle marche aussi quand un autre client tient déjà le relais.
+            command = DesktopLogin.withParameters(command, DesktopLogin.parameters(server));
+            Process client = new ProcessBuilder(withFrameRate(command)).inheritIO().start();
+            return client.waitFor();
+        } finally {
+            if (listeners != null) listeners.close();
+        }
     }
 
-    /** Relais seul, sans client : voir la documentation de la classe. */
-    static void serve() throws IOException {
+    /** Relais seul, sans client : voir la documentation de la classe. S'arrête quand l'entrée se ferme. */
+    static int serve(InputStream input, PrintStream output) throws IOException {
         Files.deleteIfExists(LOG_FILE);
+        Listeners listeners;
         try {
-            start();
+            listeners = start();
         } catch (IOException e) {
             log("Relay not started, a port is already in use (another client open?)", e);
-            System.out.println("PORT_IN_USE");
-            System.exit(3);
+            output.println("PORT_IN_USE");
+            return 3;
         }
-        log("Relay ready for " + server);
-        System.out.println("READY");
-        System.in.transferTo(OutputStream.nullOutputStream());
-        log("Relay stopped");
-        System.exit(0);
+        try (listeners) {
+            log("Relay ready for " + server);
+            output.println("READY");
+            input.transferTo(OutputStream.nullOutputStream());
+            log("Relay stopped");
+            return 0;
+        }
     }
 
     /**
@@ -139,15 +153,29 @@ public class Relay {
         }
     }
 
+    /** Les trois ports ouverts du relais. */
+    record Listeners(ServerSocket login, ServerSocket game, HttpServer http) implements AutoCloseable {
+        @Override
+        public void close() throws IOException {
+            http.stop(0);
+            login.close();
+            game.close();
+        }
+    }
+
+    static Listeners start() throws IOException {
+        return start(LOGIN_PORT, GAME_PORT, HTTP_PORT);
+    }
+
     /** Ouvre les trois ports, ou aucun : le client ne doit pas parler à deux serveurs différents. */
-    static void start() throws IOException {
+    static Listeners start(int loginPort, int gamePort, int httpPort) throws IOException {
         InetAddress loopback = InetAddress.getByName("127.0.0.1");
-        ServerSocket login = new ServerSocket(LOGIN_PORT, 5, loopback);
+        ServerSocket login = new ServerSocket(loginPort, 5, loopback);
         ServerSocket game = null;
         HttpServer http;
         try {
-            game = new ServerSocket(GAME_PORT, 5, loopback);
-            http = HttpServer.create(new InetSocketAddress(loopback, HTTP_PORT), 0);
+            game = new ServerSocket(gamePort, 5, loopback);
+            http = HttpServer.create(new InetSocketAddress(loopback, httpPort), 0);
         } catch (IOException e) {
             login.close();
             if (game != null) game.close();
@@ -158,6 +186,7 @@ public class Relay {
         http.start();
         listen(login, "/ws/login");
         listen(game, "/ws/game");
+        return new Listeners(login, game, http);
     }
 
     static void listen(ServerSocket listener, String path) {
@@ -167,7 +196,8 @@ public class Relay {
                     Socket client = listener.accept();
                     Thread.ofVirtual().start(() -> relay(client, path));
                 } catch (IOException e) {
-                    log("Port closed", e);
+                    // fermé par le relais lui-même quand il s'arrête : rien à signaler
+                    if (!listener.isClosed()) log("Port closed", e);
                     return;
                 }
             }

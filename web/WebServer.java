@@ -31,6 +31,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import java.util.zip.GZIPOutputStream;
 
 /**
@@ -50,13 +51,39 @@ import java.util.zip.GZIPOutputStream;
  * Lancement : java WebServer <dossier>
  */
 public class WebServer {
-    static final String EMU_HOST = host("EMU_HOST", "127.0.0.1");
-    static final int LOGIN_PORT = port("EMU_LOGIN_PORT", 450);
-    static final int GAME_PORT = port("EMU_GAME_PORT", 5555);
-    static final int HTTP_PORT = port("EMU_HTTP_PORT", 8080);
-    static final String GAME_ADDRESS = host("EMU_PUBLIC_ADDRESS", "127.0.0.1");
-    static final String BIND_ADDRESS = host("BIND_ADDRESS", "127.0.0.1");
-    static final int PORT = port("PORT", 8000);
+    /** Réglages lus dans les variables d'environnement, décrites dans le README. */
+    record Settings(String emuHost, int loginPort, int gamePort, int httpPort, String gameAddress, String bindAddress,
+            int port) {
+        static Settings from(UnaryOperator<String> environment) {
+            return new Settings(host(environment, "EMU_HOST", "127.0.0.1"), number(environment, "EMU_LOGIN_PORT", 450),
+                    number(environment, "EMU_GAME_PORT", 5555), number(environment, "EMU_HTTP_PORT", 8080),
+                    host(environment, "EMU_PUBLIC_ADDRESS", "127.0.0.1"), host(environment, "BIND_ADDRESS", "127.0.0.1"),
+                    number(environment, "PORT", 8000));
+        }
+
+        private static String value(UnaryOperator<String> environment, String name, String defaultValue) {
+            String v = environment.apply(name);
+            return v == null || v.isBlank() ? defaultValue : v.trim();
+        }
+
+        private static String host(UnaryOperator<String> environment, String name, String defaultValue) {
+            String v = value(environment, name, defaultValue);
+            if (!v.matches("[A-Za-z0-9._-]+")) {
+                throw new IllegalArgumentException(name + " is invalid: " + v);
+            }
+            return v;
+        }
+
+        private static int number(UnaryOperator<String> environment, String name, int defaultValue) {
+            String v = value(environment, name, String.valueOf(defaultValue));
+            if (!v.matches("[0-9]{1,5}") || Integer.parseInt(v) < 1 || Integer.parseInt(v) > 65_535) {
+                throw new IllegalArgumentException(name + " is invalid: " + v);
+            }
+            return Integer.parseInt(v);
+        }
+    }
+
+    static Settings settings = Settings.from(System::getenv);
 
     static final int MAX_FRAME = 1 << 20;
     static final int MAX_LINE = 16_384;
@@ -71,27 +98,35 @@ public class WebServer {
     static volatile byte[][] manifest;    // texte, puis le même compressé
 
     public static void main(String[] args) throws IOException {
-        root = Path.of(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
+        open(Path.of(args.length > 0 ? args[0] : "."));
+        try (ServerSocket listener = new ServerSocket(settings.port(), 50, InetAddress.getByName(settings.bindAddress()))) {
+            log("Ready on port " + settings.port() + ". Emu129 server: " + settings.emuHost() + " (login "
+                    + settings.loginPort() + ", game " + settings.gamePort() + ", http " + settings.httpPort()
+                    + "), announced game address: " + settings.gameAddress());
+            serve(listener);
+        }
+    }
+
+    /** Choisit le dossier à servir. Ce qui a été calculé pour le dossier précédent est oublié. */
+    static void open(Path directory) throws IOException {
+        root = directory.toAbsolutePath().normalize();
         if (!Files.isRegularFile(root.resolve("index.html"))) {
             throw new IllegalArgumentException("index.html missing from " + root);
         }
         version = version();
-        try (ServerSocket listener = new ServerSocket(PORT, 50, InetAddress.getByName(BIND_ADDRESS))) {
-            log("Ready on port " + PORT + ". Emu129 server: " + EMU_HOST + " (login " + LOGIN_PORT + ", game "
-                    + GAME_PORT + ", http " + HTTP_PORT + "), announced game address: " + GAME_ADDRESS);
-            while (true) {
-                Socket s = listener.accept();
-                Thread.ofVirtual().start(() -> handle(s));
-            }
+        COMPRESSED.clear();
+        manifest = null;
+    }
+
+    /** Répond à chaque connexion, jusqu'à la fermeture de l'écoute. */
+    static void serve(ServerSocket listener) throws IOException {
+        while (true) {
+            Socket s = listener.accept();
+            Thread.ofVirtual().start(() -> handle(s));
         }
     }
 
     // ---------- Réglages ----------
-
-    static String env(String name, String defaultValue) {
-        String v = System.getenv(name);
-        return v == null || v.isBlank() ? defaultValue : v.trim();
-    }
 
     static String version() throws IOException {
         long date = 0;
@@ -100,22 +135,6 @@ public class WebServer {
             if (Files.exists(f)) date = Math.max(date, Files.getLastModifiedTime(f).toMillis());
         }
         return Long.toString(date, 36);
-    }
-
-    static String host(String name, String defaultValue) {
-        String v = env(name, defaultValue);
-        if (!v.matches("[A-Za-z0-9._-]+")) {
-            throw new IllegalArgumentException(name + " is invalid: " + v);
-        }
-        return v;
-    }
-
-    static int port(String name, int defaultValue) {
-        String v = env(name, String.valueOf(defaultValue));
-        if (!v.matches("[0-9]{1,5}") || Integer.parseInt(v) < 1 || Integer.parseInt(v) > 65_535) {
-            throw new IllegalArgumentException(name + " is invalid: " + v);
-        }
-        return Integer.parseInt(v);
     }
 
     static synchronized void log(String message) {
@@ -149,7 +168,7 @@ public class WebServer {
                     webSocket(s, in, out, headers, path);
                     return;
                 }
-                if (path.equals("/settings.js")) settings(out);
+                if (path.equals("/settings.js")) settingsScript(out);
                 else if (path.equals("/client-manifest.txt")) manifest(out, withBody,
                         headers.getOrDefault("accept-encoding", "").contains("gzip"));
                 else if (path.equals("/game/client.tar")) clientArchive(out, withBody, headers.get("range"));
@@ -201,16 +220,20 @@ public class WebServer {
     }
 
     static void text(OutputStream out, int code, String message) throws IOException {
+        text(out, code, message, true);
+    }
+
+    /** Sans corps pour une requête HEAD : sinon, il serait lu comme le début de la réponse suivante. */
+    static void text(OutputStream out, int code, String message, boolean withBody) throws IOException {
         byte[] b = message.getBytes(StandardCharsets.UTF_8);
         header(out, code, "text/plain; charset=utf-8", b.length);
-        out.write(b);
+        if (withBody) out.write(b);
         out.flush();
     }
 
-    static void settings(OutputStream out) throws IOException {
-        byte[] b = ("window.settings = { gameAddress: \"" + GAME_ADDRESS + "\", gamePort: " + GAME_PORT
-                + ", version: \"" + version + "\" };\n")
-                .getBytes(StandardCharsets.UTF_8);
+    static void settingsScript(OutputStream out) throws IOException {
+        byte[] b = ("window.settings = { gameAddress: \"" + settings.gameAddress() + "\", gamePort: "
+                + settings.gamePort() + ", version: \"" + version + "\" };\n").getBytes(StandardCharsets.UTF_8);
         header(out, 200, "text/javascript; charset=utf-8", b.length);
         out.write(b);
         out.flush();
@@ -260,7 +283,7 @@ public class WebServer {
     static void clientArchive(OutputStream socket, boolean withBody, String range) throws IOException {
         Path list = root.resolve("game/files.txt");
         if (!Files.isRegularFile(list)) {
-            text(socket, 404, "not found");
+            text(socket, 404, "not found", withBody);
             return;
         }
         record Entry(String name, long size) {
@@ -359,7 +382,7 @@ public class WebServer {
             f = root;    // le client demande parfois une URL réduite à des guillemets
         }
         if (!f.startsWith(root) || !Files.isRegularFile(f)) {
-            text(out, 404, "not found");
+            text(out, 404, "not found", withBody);
             return;
         }
         // Le navigateur garde les fichiers et demande seulement s'ils ont changé.
@@ -399,8 +422,8 @@ public class WebServer {
         int code;
         String contentType;
         try {
-            HttpURLConnection c = (HttpURLConnection) URI.create("http://" + EMU_HOST + ":" + HTTP_PORT + target).toURL()
-                    .openConnection();
+            HttpURLConnection c = (HttpURLConnection) URI.create(
+                    "http://" + settings.emuHost() + ":" + settings.httpPort() + target).toURL().openConnection();
             c.setConnectTimeout(TIMEOUT_MS);
             c.setReadTimeout(TIMEOUT_MS);
             c.setInstanceFollowRedirects(false);
@@ -410,8 +433,8 @@ public class WebServer {
             }
             contentType = c.getContentType() == null ? contentType(target) : c.getContentType();
         } catch (IOException e) {
-            log("Emu129 server unreachable at " + EMU_HOST + ":" + HTTP_PORT + ": " + e.getMessage());
-            text(out, 502, "Emu129 server unreachable");
+            log("Emu129 server unreachable at " + settings.emuHost() + ":" + settings.httpPort() + ": " + e.getMessage());
+            text(out, 502, "Emu129 server unreachable", withBody);
             return;
         }
         header(out, code, contentType, b.length);
@@ -425,8 +448,8 @@ public class WebServer {
             throws IOException {
         int port;
         switch (path) {
-            case "/ws/login" -> port = LOGIN_PORT;
-            case "/ws/game" -> port = GAME_PORT;
+            case "/ws/login" -> port = settings.loginPort();
+            case "/ws/game" -> port = settings.gamePort();
             default -> {
                 text(out, 404, "not found");
                 return;
@@ -448,9 +471,9 @@ public class WebServer {
 
         try (Socket tcp = new Socket()) {
             try {
-                tcp.connect(new InetSocketAddress(EMU_HOST, port), TIMEOUT_MS);
+                tcp.connect(new InetSocketAddress(settings.emuHost(), port), TIMEOUT_MS);
             } catch (IOException e) {
-                log("Emu129 server unreachable at " + EMU_HOST + ":" + port + ": " + e.getMessage());
+                log("Emu129 server unreachable at " + settings.emuHost() + ":" + port + ": " + e.getMessage());
                 writeFrame(out, 0x8, new byte[0]);
                 return;
             }
