@@ -1,4 +1,4 @@
-# Ruffle optimisé pour le jeu (EMU129-272) : la version officielle de ruffle.env avec ruffle/performance.patch, construite comme
+# Ruffle optimisé pour le jeu (EMU129-272) : la version officielle de ruffle.env avec les patchs de ruffle/, construite comme
 # les publications de Ruffle (son .github/workflows/release.yml). Les archives vont dans une Release de ce dépôt, que
 # tools/download-ruffle.sh télécharge avec les empreintes de ruffle.env.
 name: Ruffle
@@ -74,9 +74,9 @@ jobs:
           repository: ruffle-rs/ruffle
           ref: ${{ needs.version.outputs.base }}
           path: source
-      - name: Apply the patch
+      - name: Apply the patches
         working-directory: source
-        run: git apply ../emu129/ruffle/performance.patch
+        run: git apply ../emu129/ruffle/*.patch
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -126,9 +126,9 @@ jobs:
           repository: ruffle-rs/ruffle
           ref: ${{ needs.version.outputs.base }}
           path: source
-      - name: Apply the patch
+      - name: Apply the patches
         working-directory: source
-        run: git apply ../emu129/ruffle/performance.patch
+        run: git apply ../emu129/ruffle/*.patch
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -202,4 +202,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$RELEASE" archives/* --prerelease --latest=false --target "$GITHUB_SHA" --title "$RELEASE" \
-            --notes "Ruffle ${{ needs.version.outputs.base }} with ruffle/performance.patch (EMU129-272). MIT or Apache 2.0, see LICENSE.md."
+            --notes "Ruffle ${{ needs.version.outputs.base }} with the patches of ruffle/ (EMU129-272). MIT or Apache 2.0, see LICENSE.md."
