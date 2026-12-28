@@ -112,7 +112,8 @@ class WebServerTest {
         lang.start();
 
         settings = new Settings("127.0.0.1", emu.getLocalPort(),
-                List.of(emu.getLocalPort(), secondGame.getLocalPort()),
+                List.of(new GameServer("127.0.0.1", emu.getLocalPort()),
+                        new GameServer("localhost", secondGame.getLocalPort())),
                 lang.getAddress().getPort(), "game.test", "127.0.0.1", 8000);
         listener = serve(site);
     }
@@ -130,15 +131,16 @@ class WebServerTest {
     @Test
     void settingsHaveDefaults() {
         Settings settings = Settings.from(name -> null);
-        assertEquals(new Settings("127.0.0.1", 450, List.of(5555), 8080, "127.0.0.1", "127.0.0.1", 8000), settings);
+        assertEquals(new Settings("127.0.0.1", 450, List.of(new GameServer("127.0.0.1", 5555)), 8080, "127.0.0.1", "127.0.0.1", 8000), settings);
     }
 
     @Test
     void settingsComeFromTheEnvironment() {
         Map<String, String> environment = Map.of("EMU_HOST", " emu-server ", "EMU_LOGIN_PORT", "1", "EMU_GAME_PORT",
-                "65535, 5556,65535", "EMU_HTTP_PORT", "81", "EMU_PUBLIC_ADDRESS", "play.example.org", "BIND_ADDRESS", "0.0.0.0",
+                "65535, other-game:5556", "EMU_HTTP_PORT", "81", "EMU_PUBLIC_ADDRESS", "play.example.org", "BIND_ADDRESS", "0.0.0.0",
                 "PORT", "9000");
-        assertEquals(new Settings("emu-server", 1, List.of(65_535, 5556), 81, "play.example.org", "0.0.0.0", 9000),
+        assertEquals(new Settings("emu-server", 1, List.of(new GameServer("emu-server", 65_535),
+                        new GameServer("other-game", 5556)), 81, "play.example.org", "0.0.0.0", 9000),
                 Settings.from(environment::get));
     }
 
@@ -150,7 +152,8 @@ class WebServerTest {
 
     @Test
     void invalidSettingsAreRefusedWithTheirName() {
-        for (String value : new String[] {"0", "65536", "123456", "12a", "-1", "5555,", ",5555", "5555,0", "5555;5556"}) {
+        for (String value : new String[] {"0", "65536", "123456", "12a", "-1", "5555,", ",5555", "5555,0", "5555;5556", "5555,5555",
+                "a:5555,b:5555", ":5555", "a:", "a:b:5555", "a/b:5555"}) {
             Map<String, String> environment = Map.of("EMU_GAME_PORT", value);
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                     () -> Settings.from(environment::get), value);

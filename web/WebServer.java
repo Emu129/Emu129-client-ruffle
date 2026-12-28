@@ -57,7 +57,7 @@ public final class WebServer {
         WebServer server = new WebServer(Path.of(args.length > 0 ? args[0] : "."), settings);
         try (ServerSocket listener = new ServerSocket(settings.port(), 50, InetAddress.getByName(settings.bindAddress()))) {
             Log.log("Ready on port " + settings.port() + ". Emu129 server: " + settings.emuHost() + " (login "
-                    + settings.loginPort() + ", game " + settings.gamePorts() + ", http " + settings.httpPort()
+                    + settings.loginPort() + ", game " + settings.gameServers() + ", http " + settings.httpPort()
                     + "), announced game address: " + settings.gameAddress());
             server.serve(listener);
         }

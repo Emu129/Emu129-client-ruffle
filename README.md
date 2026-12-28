@@ -173,7 +173,7 @@ Puis ouvre http://localhost:8000/ et choisis **Perso**, **En ligne** : c'est le 
 |---|---|---|
 | `EMU_HOST` | `host.docker.internal` | Adresse du serveur Emu129, vue depuis le conteneur |
 | `EMU_LOGIN_PORT` | `450` | Port de connexion |
-| `EMU_GAME_PORT` | `5555` | Port de jeu ; un par serveur de jeu, séparés par des virgules (`5555,5556`) |
+| `EMU_GAME_PORT` | `5555` | Port de jeu ; un par serveur de jeu, séparés par des virgules (`5555,5556`). `jeu:5555` pour un serveur de jeu ailleurs que `EMU_HOST` |
 | `EMU_HTTP_PORT` | `8080` | Port HTTP, pour les fichiers lang |
 | `EMU_PUBLIC_ADDRESS` | `127.0.0.1` | Valeur de `emu.network.public-address` du serveur |
 | `PORT` | `8000` | Port d'écoute dans le conteneur |
@@ -196,6 +196,7 @@ après une mise à jour. Si tu changes des fichiers à la main, redémarre le se
 Un deuxième serveur de jeu a son propre port, choisi dans les réglages d'Emu129 (`emu.servers`), par exemple 5556 :
 
 1. Mets `EMU_GAME_PORT=5555,5556` au client navigateur. Il n'atteint que ces ports : tout autre est refusé.
+   Si chaque serveur a son conteneur, ajoute son nom : `EMU_GAME_PORT=emu129-game:5555,emu129-fast:5556`.
 2. Avec un site derrière HTTPS (Dokploy, Traefik), rien d'autre à ouvrir : le navigateur et le jeu installé passent par
    le port 443. Le port 5556 doit seulement être joignable depuis le conteneur du client, par le réseau Docker.
 3. Sur un serveur maison, ajoute `"5556:5556"` aux `ports` du serveur dans `compose.yaml` : le jeu installé s'y

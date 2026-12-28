@@ -13,7 +13,7 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
-import java.util.OptionalInt;
+import java.util.Optional;
 
 /** Relaie en TCP, vers le port de connexion ou un port de jeu d'Emu129, une connexion WebSocket du navigateur. */
 final class WebSocketRelay {
@@ -29,12 +29,12 @@ final class WebSocketRelay {
 
     void relay(Socket s, InputStream rawIn, OutputStream out, Map<String, String> headers, String path)
             throws IOException {
-        OptionalInt destination = destination(path);
+        Optional<InetSocketAddress> destination = destination(path);
         if (destination.isEmpty()) {
             Http.text(out, 404, "not found");
             return;
         }
-        int port = destination.getAsInt();
+        InetSocketAddress server = destination.get();
         // Un autre site ouvert dans le même navigateur ne doit pas pouvoir utiliser ce relais.
         String origin = headers.get("origin");
         String key = headers.get("sec-websocket-key");
@@ -51,9 +51,9 @@ final class WebSocketRelay {
 
         try (Socket tcp = new Socket()) {
             try {
-                tcp.connect(new InetSocketAddress(settings.emuHost(), port), TIMEOUT_MS);
+                tcp.connect(server, TIMEOUT_MS);
             } catch (IOException e) {
-                Log.log("Emu129 server unreachable at " + settings.emuHost() + ":" + port + ": " + e.getMessage());
+                Log.log("Emu129 server unreachable at " + server.getHostString() + ":" + server.getPort() + ": " + e.getMessage());
                 writeFrame(out, 0x8, new byte[0]);
                 return;
             }
@@ -66,13 +66,17 @@ final class WebSocketRelay {
         }
     }
 
-    /** Port du serveur pour ce chemin ; vide pour tout ce qui n'est pas dans les réglages. */
-    private OptionalInt destination(String path) {
-        if (path.equals("/ws/login")) return OptionalInt.of(settings.loginPort());
+    /** Adresse du serveur pour ce chemin ; vide pour tout ce qui n'est pas dans les réglages. */
+    private Optional<InetSocketAddress> destination(String path) {
+        if (path.equals("/ws/login")) return Optional.of(new InetSocketAddress(settings.emuHost(), settings.loginPort()));
         // Sans port : une version de bureau d'avant les serveurs multiples.
-        if (path.equals(GAME_PATH)) return OptionalInt.of(settings.gamePorts().getFirst());
-        return settings.gamePorts().stream().mapToInt(Integer::intValue)
-                .filter(port -> path.equals(GAME_PATH + "/" + port)).findFirst();
+        if (path.equals(GAME_PATH)) return Optional.of(address(settings.gameServers().getFirst()));
+        return settings.gameServers().stream().filter(server -> path.equals(GAME_PATH + "/" + server.port()))
+                .findFirst().map(WebSocketRelay::address);
+    }
+
+    private static InetSocketAddress address(GameServer server) {
+        return new InetSocketAddress(server.host(), server.port());
     }
 
     static String acceptKey(String key) throws IOException {
