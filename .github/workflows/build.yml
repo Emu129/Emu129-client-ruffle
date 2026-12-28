@@ -78,6 +78,9 @@ jobs:
           java-version: "25"
           cache: maven
 
+      - name: Chat panel tests
+        run: node --test test/web/*.test.mjs
+
       - name: Unit tests and coverage
         run: mvn -B -ntp verify
 
