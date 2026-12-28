@@ -16,7 +16,8 @@ ENV EMU_HOST=host.docker.internal \
     EMU_HTTP_PORT=8080 \
     EMU_PUBLIC_ADDRESS=127.0.0.1 \
     BIND_ADDRESS=0.0.0.0 \
-    PORT=8000
+    PORT=8000 \
+    TRUSTED_PROXIES=10.0.1.0/24
 EXPOSE 8000
 USER 10001:10001
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-Dstdout.encoding=UTF-8", "-cp", "/opt/emu129", "web.WebServer", "/site"]

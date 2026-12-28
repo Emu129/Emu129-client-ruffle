@@ -5,6 +5,8 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -61,9 +63,21 @@ final class WebSocketRelay {
             s.setTcpNoDelay(true);
             InputStream fromServer = tcp.getInputStream();
             OutputStream toServer = tcp.getOutputStream();
+            toServer.write(announcement(settings.trustedProxies()
+                    .playerAddress(s.getInetAddress(), headers.get("x-forwarded-for")), server.getPort()));
             Thread.ofVirtual().start(() -> toBrowser(s, fromServer, out));
             toServer(new DataInputStream(rawIn), toServer, out);
         }
+    }
+
+    /**
+     * Première ligne envoyée au serveur : l'adresse du joueur, qu'il ne verrait pas derrière ce relais (protocole
+     * PROXY v1). Notre adresse et le port du joueur n'y servent à rien : ils sont laissés à zéro.
+     */
+    static byte[] announcement(InetAddress player, int serverPort) {
+        String families = player instanceof Inet6Address ? "TCP6 %s :: 0 %d" : "TCP4 %s 0.0.0.0 0 %d";
+        return ("PROXY " + families.formatted(player.getHostAddress(), serverPort) + "\r\n")
+                .getBytes(StandardCharsets.ISO_8859_1);
     }
 
     /** Adresse du serveur pour ce chemin ; vide pour tout ce qui n'est pas dans les réglages. */

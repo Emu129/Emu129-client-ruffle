@@ -198,6 +198,11 @@ Puis ouvre http://localhost:8000/ et choisis **Perso**, **En ligne** : c'est le 
 | `EMU_HTTP_PORT` | `8080` | Port HTTP, pour les fichiers lang |
 | `EMU_PUBLIC_ADDRESS` | `127.0.0.1` | Valeur de `emu.network.public-address` du serveur |
 | `PORT` | `8000` | Port d'écoute dans le conteneur |
+| `TRUSTED_PROXIES` | `10.0.1.0/24` | Adresses ou réseaux des proxys placés devant la page (Traefik, le site), séparés par des virgules. Eux seuls sont crus quand ils donnent l'adresse du joueur (`X-Forwarded-For`). Par défaut, le réseau `dokploy-network` |
+
+Le relais annonce au serveur l'adresse de chaque joueur (première ligne `PROXY …` de la connexion). Il faut donc un serveur
+Emu129 qui la comprend (EMU129-307) : mets toujours le serveur à jour avant ce client. Le serveur ne la croit que si ce
+conteneur est dans son réglage `EMU_NETWORK_TRUSTEDRELAYS`.
 
 > La page n'a pas de mot de passe et contient les fichiers du jeu : ne l'ouvre pas sur Internet. Le `127.0.0.1:` devant
 > le port la réserve à cette machine ; pour les autres appareils, voir « Serveur maison ».

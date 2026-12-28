@@ -8,16 +8,27 @@ import java.util.stream.Stream;
  * Réglages lus dans les variables d'environnement, décrites dans le README.
  *
  * @param gameServers le relais n'en joint aucun autre
+ * @param trustedProxies crus quand ils disent pour quel joueur ils se connectent
  */
 record Settings(String emuHost, int loginPort, List<GameServer> gameServers, int httpPort, String gameAddress,
-        String bindAddress, int port) {
+        String bindAddress, int port, TrustedProxies trustedProxies) {
     private static final String GAME_PORT = "EMU_GAME_PORT";
+    private static final String TRUSTED_PROXIES = "TRUSTED_PROXIES";
 
     static Settings from(UnaryOperator<String> environment) {
         return new Settings(host(environment, "EMU_HOST", "127.0.0.1"), number(environment, "EMU_LOGIN_PORT", 450),
                 gameServers(environment), number(environment, "EMU_HTTP_PORT", 8080),
                 host(environment, "EMU_PUBLIC_ADDRESS", "127.0.0.1"), host(environment, "BIND_ADDRESS", "127.0.0.1"),
-                number(environment, "PORT", 8000));
+                number(environment, "PORT", 8000), trustedProxies(environment));
+    }
+
+    private static TrustedProxies trustedProxies(UnaryOperator<String> environment) {
+        String v = value(environment, TRUSTED_PROXIES, "");
+        try {
+            return TrustedProxies.parse(v);
+        } catch (IllegalArgumentException e) {
+            throw invalid(TRUSTED_PROXIES, v);
+        }
     }
 
     List<Integer> gamePorts() {
