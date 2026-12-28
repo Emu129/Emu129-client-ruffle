@@ -56,6 +56,11 @@ final class FakeSite implements AutoCloseable {
 
         /** Contenu de la prochaine trame de données, ou null si le relais a fermé la connexion. */
         byte[] receive() throws IOException {
+            return receive(0x2);
+        }
+
+        /** Comme receive(), pour les trames d'un seul type : 0x2 pour les données, 0x9 pour un ping. */
+        byte[] receive(int expected) throws IOException {
             while (true) {
                 int first = in.read();
                 if (first < 0) return null;
@@ -69,7 +74,7 @@ final class FakeSite implements AutoCloseable {
                 for (int i = 0; i < data.length; i++) data[i] ^= mask[i % 4];
                 int code = first & 0x0f;
                 if (code == 0x8) return null;
-                if (code <= 0x2) return data;
+                if (code == expected) return data;
             }
         }
 
@@ -118,6 +123,7 @@ final class FakeSite implements AutoCloseable {
                 socket.close();
                 return;
             }
+            socket.setSoTimeout(10_000);
             DataInputStream in = new DataInputStream(socket.getInputStream());
             String path = readLine(in).split(" ")[1];
             Map<String, String> headers = new HashMap<>();

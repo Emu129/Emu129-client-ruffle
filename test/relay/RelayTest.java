@@ -29,7 +29,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -603,6 +603,40 @@ class RelayTest {
         }
     }
 
+    /** Java n'annonce pas toujours une connexion coupée sans trame de fin : ici, il n'annonce rien. */
+    @Test
+    void siteThatDisappearsWithoutNoticeDisconnectsTheClient() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+                Socket local = connect(server);
+                Socket client = server.accept()) {
+            FakeWebSocket remote = new FakeWebSocket();
+            remote.answeredPings = 2;
+            new ClientWriter(client, null, relayLog, Duration.ofMillis(20)).onOpen(remote);
+            assertEquals(-1, local.getInputStream().read());
+            assertEquals(List.of("request 1", "ping", "ping", "ping"), remote.calls);
+            assertTrue(waitForLog("java.io.IOException: connection lost"), log());
+        }
+    }
+
+    @Test
+    void quietSiteKeepsTheClientConnected() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+                Socket local = connect(server);
+                Socket client = server.accept()) {
+            WebSocket remote = siteClient.newWebSocketBuilder()
+                    .buildAsync(URI.create(site.address().replace("http", "ws") + "/ws/game"),
+                            new ClientWriter(client, null, relayLog, Duration.ofMillis(20)))
+                    .join();
+            FakeSite.Connection connection = site.nextConnection();
+            // les pings arrivent au site pendant que rien d'autre ne passe
+            for (int i = 0; i < 3; i++) assertEquals(0, connection.receive(0x9).length);
+            connection.send("GTM|1");
+            assertEquals("GTM|1", read(local, 5));
+            assertFalse(client.isClosed());
+            remote.abort();
+        }
+    }
+
     // ---------- Journal ----------
 
     @Test
@@ -679,7 +713,9 @@ class RelayTest {
 
     /** Connexion au site qui note seulement ce que le relais lui demande. */
     static final class FakeWebSocket implements WebSocket {
-        final List<String> calls = new ArrayList<>();
+        final List<String> calls = new CopyOnWriteArrayList<>();
+        /** Pings réussis avant que la connexion soit perdue. */
+        volatile int answeredPings;
 
         @Override
         public void request(long n) {
@@ -703,7 +739,9 @@ class RelayTest {
 
         @Override
         public CompletableFuture<WebSocket> sendPing(ByteBuffer message) {
-            throw new UnsupportedOperationException();
+            calls.add("ping");
+            return answeredPings-- > 0 ? CompletableFuture.completedFuture(this)
+                    : CompletableFuture.failedFuture(new IOException("connection lost"));
         }
 
         @Override
