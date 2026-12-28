@@ -33,6 +33,21 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 | `web/index.html` (touches Maj et Ctrl) | Navigateur : Maj ou Ctrl ne reste plus enfoncé quand la page perd la main pendant que la touche est tenue. Avant, chaque clic devenait Maj + clic (objet inséré dans le tchat) ou Ctrl + clic. À chaque clic, la page envoie à Ruffle le relâchement des touches que le navigateur ne voit pas tenues. |
 | `web/index.html` (fenêtre active) | Navigateur : le jeu sait quand sa fenêtre passe en arrière-plan, pour les options « Comportement en arrière-plan » reprises de Dofus Retro. |
 
+## Tests
+
+Le relais (`relay/`) et le serveur de la page (`web/WebServer.java`) ont leurs tests dans `test/`, lancés par la CI
+avant toute publication (Java 25 et Maven) :
+
+```sh
+mvn verify                                   # tests et couverture (rapport : target/site/jacoco)
+mvn test-compile pitest:mutationCoverage     # tests de mutation (rapport : target/pit-reports)
+```
+
+`pom.xml` ne sert qu'à cela et porte deux seuils, qui font échouer la CI : 93 % de lignes couvertes et 90 % de mutants
+tués. Les fenêtres du relais (progression de la mise à jour, question et attente de la connexion par Authelia) et
+l'ouverture du navigateur n'y sont pas mesurées : rien ne s'affiche dans la CI. Le relais assemblé est, lui, essayé sur
+Windows, Mac et Linux, et l'image dans son conteneur.
+
 ## Accès de la CI à Emu129-client
 
 La CI lit Emu129-client avec une clé de déploiement en lecture seule. À faire une fois :

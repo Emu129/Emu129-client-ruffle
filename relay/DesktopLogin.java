@@ -44,27 +44,38 @@ final class DesktopLogin {
     record Credentials(String username, String token) {
     }
 
+    /** Ce que le joueur choisit et voit : la question posée au lancement, et son navigateur. */
+    interface Player {
+        boolean choosesAuthelia(String label) throws Exception;
+
+        void browse(URI uri) throws IOException;
+    }
+
     private DesktopLogin() {
     }
 
     /** Les paramètres à ajouter au client, ou aucun. Ne lève jamais : le jeu doit s'ouvrir quoi qu'il arrive. */
     static List<String> parameters(String server) {
+        if (GraphicsEnvironment.isHeadless()) {
+            Relay.log("No Authelia login: no graphical session");
+            return List.of();
+        }
+        return parameters(server, new Screen(), WAIT);
+    }
+
+    static List<String> parameters(String server, Player player, Duration wait) {
         try {
-            if (GraphicsEnvironment.isHeadless()) {
-                Relay.log("No Authelia login: no graphical session");
-                return List.of();
-            }
             String label = autheliaLabel(server);
             if (label == null) return List.of();
             Relay.log("Server offers Authelia login, asking the player");
-            if (!askForAuthelia(label)) {
+            if (!player.choosesAuthelia(label)) {
                 Relay.log("Player chose the game password");
                 return List.of();
             }
-            Credentials credentials = loginInBrowser(server);
+            Credentials credentials = loginInBrowser(server, player, wait);
             return credentials == null ? List.of() : flashVars(credentials);
         } catch (Exception | Error e) {
-            Relay.log("Authelia login skipped", e instanceof Exception ? e : new RuntimeException(e));
+            Relay.log("Authelia login skipped", e);
             return List.of();
         }
     }
@@ -105,17 +116,8 @@ final class DesktopLogin {
         }
     }
 
-    private static boolean askForAuthelia(String label) throws Exception {
-        Object[] options = {label, "Mot de passe du jeu"};
-        int[] choice = new int[1];
-        SwingUtilities.invokeAndWait(() -> choice[0] = JOptionPane.showOptionDialog(null,
-                "Comment veux-tu te connecter ?", "Dofus", JOptionPane.DEFAULT_OPTION,
-                JOptionPane.QUESTION_MESSAGE, null, options, options[0]));
-        return choice[0] == 0;
-    }
-
     /** Ouvre le navigateur et attend le retour du site ; null si le joueur annule ou tarde. */
-    static Credentials loginInBrowser(String server) throws Exception {
+    static Credentials loginInBrowser(String server, Player player, Duration wait) throws Exception {
         String state = randomState();
         CompletableFuture<Credentials> received = new CompletableFuture<>();
         HttpServer callback = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
@@ -124,9 +126,9 @@ final class DesktopLogin {
         Waiting waiting = null;
         try {
             int port = callback.getAddress().getPort();
-            browse(URI.create(server + "/desktop-login/?port=" + port + "&state=" + state));
+            player.browse(URI.create(server + "/desktop-login/?port=" + port + "&state=" + state));
             waiting = Waiting.open(received);
-            Credentials credentials = received.get(WAIT.toSeconds(), TimeUnit.SECONDS);
+            Credentials credentials = received.get(wait.toMillis(), TimeUnit.MILLISECONDS);
             Relay.log("Authelia login received for " + credentials.username());
             return credentials;
         } catch (TimeoutException | java.util.concurrent.CancellationException e) {
@@ -137,25 +139,6 @@ final class DesktopLogin {
             // laisse le temps à la page de réponse de partir
             callback.stop(1);
         }
-    }
-
-    /**
-     * Ouvre l'adresse dans le navigateur par défaut. java.awt.Desktop ne sait pas toujours le faire (sous Linux, il
-     * dépend de GTK) : on passe alors par la commande du système.
-     */
-    static void browse(URI uri) throws IOException {
-        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-            try {
-                Desktop.getDesktop().browse(uri);
-                return;
-            } catch (IOException | UnsupportedOperationException e) {
-                Relay.log("java.awt.Desktop cannot open the browser, trying the system command: " + e);
-            }
-        }
-        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
-        List<String> command = os.contains("win") ? List.of("rundll32", "url.dll,FileProtocolHandler", uri.toString())
-                : os.contains("mac") ? List.of("open", uri.toString()) : List.of("xdg-open", uri.toString());
-        new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     }
 
     static void receive(HttpExchange exchange, String state, CompletableFuture<Credentials> received) throws IOException {
@@ -198,12 +181,46 @@ final class DesktopLogin {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    /** Le vrai joueur : une fenêtre pour la question, le navigateur par défaut pour la connexion. */
+    static final class Screen implements Player {
+        @Override
+        public boolean choosesAuthelia(String label) throws Exception {
+            Object[] options = {label, "Mot de passe du jeu"};
+            int[] choice = new int[1];
+            SwingUtilities.invokeAndWait(() -> choice[0] = JOptionPane.showOptionDialog(null,
+                    "Comment veux-tu te connecter ?", "Dofus", JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.QUESTION_MESSAGE, null, options, options[0]));
+            return choice[0] == 0;
+        }
+
+        /**
+         * Ouvre l'adresse dans le navigateur par défaut. java.awt.Desktop ne sait pas toujours le faire (sous Linux, il
+         * dépend de GTK) : on passe alors par la commande du système.
+         */
+        @Override
+        public void browse(URI uri) throws IOException {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                try {
+                    Desktop.getDesktop().browse(uri);
+                    return;
+                } catch (IOException | UnsupportedOperationException e) {
+                    Relay.log("java.awt.Desktop cannot open the browser, trying the system command: " + e);
+                }
+            }
+            String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+            List<String> command = os.contains("win") ? List.of("rundll32", "url.dll,FileProtocolHandler", uri.toString())
+                    : os.contains("mac") ? List.of("open", uri.toString()) : List.of("xdg-open", uri.toString());
+            new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        }
+    }
+
     /** « Connexion dans ton navigateur… » avec un bouton Annuler, qui lance alors le jeu sans connexion. */
     static final class Waiting implements AutoCloseable {
         private javax.swing.JDialog dialog;
 
         static Waiting open(CompletableFuture<Credentials> received) {
             Waiting waiting = new Waiting();
+            if (GraphicsEnvironment.isHeadless()) return waiting;
             SwingUtilities.invokeLater(() -> {
                 JOptionPane pane = new JOptionPane("Connecte-toi dans ton navigateur, le jeu s'ouvrira ensuite.",
                         JOptionPane.INFORMATION_MESSAGE, JOptionPane.DEFAULT_OPTION, null,
