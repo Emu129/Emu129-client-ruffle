@@ -69,7 +69,7 @@ final class ClientWriter implements WebSocket.Listener {
     }
 
     /** Messages complets reçus jusqu'ici, terminés par un octet nul. */
-    private byte[] completeMessages(byte[] received) {
+    private byte[] completeMessages(byte[] received) throws IOException {
         ByteArrayOutputStream ready = new ByteArrayOutputStream();
         for (byte b : received) {
             if (b != 0) {

@@ -1,15 +1,45 @@
 package web;
 
+import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
-/** Réglages lus dans les variables d'environnement, décrites dans le README. */
-record Settings(String emuHost, int loginPort, int gamePort, int httpPort, String gameAddress, String bindAddress,
-        int port) {
+/**
+ * Réglages lus dans les variables d'environnement, décrites dans le README.
+ *
+ * @param gameServers le relais n'en joint aucun autre
+ */
+record Settings(String emuHost, int loginPort, List<GameServer> gameServers, int httpPort, String gameAddress,
+        String bindAddress, int port) {
+    private static final String GAME_PORT = "EMU_GAME_PORT";
+
     static Settings from(UnaryOperator<String> environment) {
         return new Settings(host(environment, "EMU_HOST", "127.0.0.1"), number(environment, "EMU_LOGIN_PORT", 450),
-                number(environment, "EMU_GAME_PORT", 5555), number(environment, "EMU_HTTP_PORT", 8080),
+                gameServers(environment), number(environment, "EMU_HTTP_PORT", 8080),
                 host(environment, "EMU_PUBLIC_ADDRESS", "127.0.0.1"), host(environment, "BIND_ADDRESS", "127.0.0.1"),
                 number(environment, "PORT", 8000));
+    }
+
+    List<Integer> gamePorts() {
+        return gameServers.stream().map(GameServer::port).toList();
+    }
+
+    /** « 5555 » pour un seul serveur de jeu, « 5555,5556 » pour deux ; « jeu:5555 » s'il est ailleurs que la connexion. */
+    private static List<GameServer> gameServers(UnaryOperator<String> environment) {
+        String v = value(environment, GAME_PORT, "5555");
+        String defaultHost = host(environment, "EMU_HOST", "127.0.0.1");
+        List<GameServer> servers = Stream.of(v.split(",", -1)).map(server -> gameServer(server.trim(), defaultHost, v))
+                .toList();
+        // Le client ne connaît que le port : deux serveurs ne peuvent pas avoir le même.
+        if (servers.stream().map(GameServer::port).distinct().count() < servers.size()) throw invalid(GAME_PORT, v);
+        return servers;
+    }
+
+    private static GameServer gameServer(String v, String defaultHost, String setting) {
+        int colon = v.lastIndexOf(':');
+        String host = colon < 0 ? defaultHost : v.substring(0, colon);
+        if (!isHost(host)) throw invalid(GAME_PORT, setting);
+        return new GameServer(host, port(GAME_PORT, v.substring(colon + 1), setting));
     }
 
     private static String value(UnaryOperator<String> environment, String name, String defaultValue) {
@@ -19,16 +49,26 @@ record Settings(String emuHost, int loginPort, int gamePort, int httpPort, Strin
 
     private static String host(UnaryOperator<String> environment, String name, String defaultValue) {
         String v = value(environment, name, defaultValue);
-        if (!v.matches("[A-Za-z0-9._-]+")) {
-            throw new IllegalArgumentException(name + " is invalid: " + v);
-        }
+        if (!isHost(v)) throw invalid(name, v);
         return v;
+    }
+
+    private static boolean isHost(String v) {
+        return v.matches("[A-Za-z0-9._-]+");
+    }
+
+    private static IllegalArgumentException invalid(String name, String v) {
+        return new IllegalArgumentException(name + " is invalid: " + v);
     }
 
     private static int number(UnaryOperator<String> environment, String name, int defaultValue) {
         String v = value(environment, name, String.valueOf(defaultValue));
+        return port(name, v, v);
+    }
+
+    private static int port(String name, String v, String setting) {
         if (!v.matches("[0-9]{1,5}") || Integer.parseInt(v) < 1 || Integer.parseInt(v) > 65_535) {
-            throw new IllegalArgumentException(name + " is invalid: " + v);
+            throw invalid(name, setting);
         }
         return Integer.parseInt(v);
     }

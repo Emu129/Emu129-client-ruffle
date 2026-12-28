@@ -15,6 +15,7 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -28,7 +29,6 @@ final class RelayServer {
     private final String site;
     private final HttpClient http;
     private final RelayLog log;
-    private final GameAddressRewriter gameAddress = new GameAddressRewriter(GAME_PORT);
 
     RelayServer(String site, HttpClient http, RelayLog log) {
         this.site = site;
@@ -36,13 +36,18 @@ final class RelayServer {
         this.log = log;
     }
 
-    /** Les trois ports ouverts du relais. */
-    record Listeners(ServerSocket login, ServerSocket game, HttpServer http) implements AutoCloseable {
+    /** Les ports ouverts du relais. */
+    record Listeners(ServerSocket login, GameListeners games, HttpServer http) implements AutoCloseable {
         @Override
         public void close() throws IOException {
             http.stop(0);
             login.close();
-            game.close();
+            games.close();
+        }
+
+        /** Le port de jeu ouvert dès le départ. */
+        ServerSocket game() {
+            return games.first();
         }
     }
 
@@ -67,17 +72,18 @@ final class RelayServer {
         files.createContext("/dofus/", this::serveFile);
         files.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         files.start();
-        listen(login, "/ws/login");
-        listen(game, "/ws/game");
-        return new Listeners(login, game, files);
+        // Le serveur de connexion annonce celui de jeu : ses messages sont relus, ceux du jeu passent tels quels.
+        GameListeners games = new GameListeners(game, (listener, path) -> listen(listener, path, null));
+        listen(login, () -> "/ws/login", new GameAddressRewriter(games::localPort));
+        return new Listeners(login, games, files);
     }
 
-    private void listen(ServerSocket listener, String path) {
+    private void listen(ServerSocket listener, Supplier<String> path, GameAddressRewriter gameAddress) {
         Thread.ofPlatform().daemon().start(() -> {
             while (true) {
                 try {
                     Socket client = listener.accept();
-                    Thread.ofVirtual().start(() -> relay(client, path));
+                    Thread.ofVirtual().start(() -> relay(client, path.get(), gameAddress));
                 } catch (IOException e) {
                     // fermé par le relais lui-même quand il s'arrête : rien à signaler
                     if (!listener.isClosed()) log.log("Port closed", e);
@@ -87,10 +93,10 @@ final class RelayServer {
         });
     }
 
-    private void relay(Socket client, String path) {
+    private void relay(Socket client, String path, GameAddressRewriter gameAddress) {
         try (client) {
             client.setTcpNoDelay(true);
-            WebSocket remote = connect(client, path);
+            WebSocket remote = connect(client, path, gameAddress);
             try {
                 byte[] buffer = new byte[65_536];
                 int n;
@@ -107,9 +113,8 @@ final class RelayServer {
         }
     }
 
-    private WebSocket connect(Socket client, String path) {
-        // Le serveur de connexion annonce celui de jeu : ses messages sont relus, ceux du jeu passent tels quels.
-        ClientWriter toClient = new ClientWriter(client, path.equals("/ws/login") ? gameAddress : null, log);
+    private WebSocket connect(Socket client, String path, GameAddressRewriter gameAddress) {
+        ClientWriter toClient = new ClientWriter(client, gameAddress, log);
         return http.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .header("Origin", site)
