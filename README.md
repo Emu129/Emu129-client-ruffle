@@ -17,7 +17,7 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 - `relay/` : relais du jeu installé vers un serveur hébergé derrière HTTPS. Avec `--serve`, il tourne
   seul, pour l'Uplauncher, qui lance lui-même les fenêtres du jeu.
 - `web/` et `compose.yaml` : page, relais et image Docker du client navigateur.
-- `ruffle.env` : version de Ruffle embarquée.
+- `ruffle.env` : version de Ruffle embarquée. `ruffle/` : patchs de son code (voir « Ruffle optimisé »).
 - `components.env`, `uplauncher.pub` et `tools/game-*`, `tools/build-components.sh`, `tools/check-game-files.mjs` : fichiers
   du jeu pour l'Uplauncher.
 
@@ -33,6 +33,25 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 | `web/index.html` (touches Maj et Ctrl) | Navigateur : Maj ou Ctrl ne reste plus enfoncé quand la page perd la main pendant que la touche est tenue. Avant, chaque clic devenait Maj + clic (objet inséré dans le tchat) ou Ctrl + clic. À chaque clic, la page envoie à Ruffle le relâchement des touches que le navigateur ne voit pas tenues. |
 | `web/chat.js`, `web/chat.css` | Navigateur : le tchat de l'affichage « Moderne (16/9) » est dessiné par la page, en HTML, à côté du jeu, comme dans l'application de Dofus Retro (EMU129-306). Le jeu garde la logique : il envoie ses messages à `chat-panel/send` et demande le prochain geste du joueur à `chat-panel/receive`, deux adresses que la page intercepte, sans réseau. Dans le jeu installé et en 4/3, le jeu dessine lui-même le tchat. |
 | `web/index.html` (fenêtre active) | Navigateur : le jeu sait quand sa fenêtre passe en arrière-plan, pour les options « Comportement en arrière-plan » reprises de Dofus Retro. |
+
+## Ruffle optimisé
+
+Le jeu n'utilise pas les archives officielles de Ruffle, mais la version `RUFFLE_TAG` de `ruffle.env` avec les patchs de
+`ruffle/` :
+
+| `ruffle/performance.patch` | Effet |
+|---|---|
+| Gestionnaires de souris et d'image | Ruffle ne les cherche plus à chaque image sur des milliers d'éléments qui n'en ont pas. |
+| Objet sous la souris | Cherché une fois par image, au lieu de plusieurs. |
+| Fichiers chargés | Un sprite ou une carte qui ne sert plus est libéré. Avant, chacun restait en mémoire jusqu'à la fermeture du jeu. |
+
+La CI « Ruffle » (`.github/workflows/ruffle.yml`) construit ces archives et les publie dans la Release `RUFFLE_RELEASE`,
+qui ne change plus ensuite. Pour changer un patch ou de version de Ruffle :
+
+1. Dans une copie de Ruffle au tag `RUFFLE_TAG`, faire la modification, lancer `cargo test -p tests`, puis `git diff` vers
+   `ruffle/<nom>.patch`, avec des fins de ligne Unix.
+2. Augmenter le dernier numéro de `RUFFLE_RELEASE`, pousser la branche et attendre la CI « Ruffle ».
+3. Copier dans `ruffle.env` les empreintes affichées dans le résumé de cette CI.
 
 ## Tests
 

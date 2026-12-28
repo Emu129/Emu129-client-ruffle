@@ -10,7 +10,7 @@ name=${!name} expected=${!expected}
 output=${2:-dist/ruffle}
 mkdir -p "$output"
 archive="dist/$name"
-curl -fsSL --retry 3 -o "$archive" "https://github.com/ruffle-rs/ruffle/releases/download/$RUFFLE_TAG/$name"
+curl -fsSL --retry 3 -o "$archive" "https://github.com/Emu129/Emu129-client-ruffle/releases/download/$RUFFLE_RELEASE/$name"
 actual=$(openssl dgst -sha256 -r "$archive" | cut -d' ' -f1)
 [ "$actual" = "$expected" ] || { echo "Unexpected Ruffle checksum: $actual" >&2; exit 1; }
 case "$name" in
