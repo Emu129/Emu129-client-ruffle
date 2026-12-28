@@ -1,0 +1,359 @@
+diff --git a/core/src/avm1.rs b/core/src/avm1.rs
+index 9342f2bf..9655ed3e 100644
+--- a/core/src/avm1.rs
++++ b/core/src/avm1.rs
+@@ -36,7 +36,7 @@ pub use globals::context_menu::make_context_menu_state;
+ pub use globals::sound::start as start_sound;
+ pub use object::{NativeObject, Object, ObjectHandle, ObjectPtr};
+ pub use property::Attribute;
+-pub use property_map::PropertyMap;
++pub use property_map::{NameHints, PropertyMap};
+ use ruffle_common::avm_string::AvmString;
+ use ruffle_wstr::WStr;
+ pub use runtime::Avm1;
+diff --git a/core/src/avm1/object/script_object.rs b/core/src/avm1/object/script_object.rs
+index 113de04f..2836bee8 100644
+--- a/core/src/avm1/object/script_object.rs
++++ b/core/src/avm1/object/script_object.rs
+@@ -3,7 +3,7 @@ use crate::avm1::error::Error;
+ use crate::avm1::function::{ExecutionName, ExecutionReason, FunctionObject};
+ use crate::avm1::object::{NativeObject, stage_object};
+ use crate::avm1::property::{Attribute, Property};
+-use crate::avm1::property_map::{Entry, PropertyMap};
++use crate::avm1::property_map::{Entry, NameHints, PropertyMap};
+ use crate::avm1::{ObjectPtr, Value};
+ use crate::context::UpdateContext;
+ use crate::display_object::{DisplayObject, TDisplayObject as _};
+@@ -729,8 +729,15 @@ impl<'gc> Object<'gc> {
+             return zuper.proto(activation);
+         }
+ 
+-        self.get_data(istr!("__proto__"), activation)
+-            .unwrap_or(Value::Undefined)
++        let name = istr!("__proto__");
++        // Almost always the first property defined on an object: no need to hash its name.
++        if let Some((first, property)) = self.0.borrow().properties.first()
++            && AvmString::ptr_eq(&first, &name)
++        {
++            return property.data();
++        }
++
++        self.get_data(name, activation).unwrap_or(Value::Undefined)
+     }
+ 
+     /// Retrieve the `prototype` of this object, as if it was a function.
+@@ -740,6 +747,43 @@ impl<'gc> Object<'gc> {
+         self.get_data(istr!("prototype"), activation)
+     }
+ 
++    /// Returns `false` if neither this object nor its prototypes can have a property named by
++    /// one of these `hints`. This never runs any code, and is much cheaper than looking for the
++    /// property. When in doubt, returns `true`.
++    pub fn may_have_property(self, context: &StringContext<'gc>, hints: NameHints) -> bool {
++        const MAX_DEPTH: u8 = 32;
++
++        let proto_name = istr!(context, "__proto__");
++        let mut object = self;
++        for _ in 0..MAX_DEPTH {
++            let read = object.0.borrow();
++            if matches!(read.native, NativeObject::Super(_))
++                || read.properties.hints().intersects(hints)
++            {
++                return true;
++            }
++            if !read.properties.hints().intersects(NameHints::PROTO) {
++                return false;
++            }
++            let Some((name, property)) = read.properties.first() else {
++                return true; // `__proto__` was removed.
++            };
++            let proto = if AvmString::ptr_eq(&name, &proto_name) {
++                property.data()
++            } else if let Some(property) = read.properties.get(proto_name, true) {
++                property.data()
++            } else {
++                return true;
++            };
++            drop(read);
++            match proto {
++                Value::Object(proto) => object = proto,
++                _ => return false,
++            }
++        }
++        true
++    }
++
+     /// Checks if the object has a given named property.
+     pub fn has_property(self, activation: &mut Activation<'_, 'gc>, name: AvmString<'gc>) -> bool {
+         let dobj = match self.native_no_super() {
+diff --git a/core/src/avm1/property_map.rs b/core/src/avm1/property_map.rs
+index ac82a437..610c7019 100644
+--- a/core/src/avm1/property_map.rs
++++ b/core/src/avm1/property_map.rs
+@@ -12,14 +12,90 @@ use std::hash::{Hash, Hasher};
+ 
+ type FnvIndexMap<K, V> = IndexMap<K, V, FnvBuildHasher>;
+ 
++/// Families of property names that Ruffle itself looks up on every clip, on every frame.
++///
++/// Each `PropertyMap` remembers which families were ever added to it, so that looking for an
++/// event handler that no object of a prototype chain defines doesn't hash its name each time.
++/// Names are compared ignoring case and removals are ignored: a family that is present may
++/// be a false positive, a family that is absent is certain.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct NameHints(u8);
++
++impl NameHints {
++    pub const ENTER_FRAME: Self = Self(1);
++    pub const MOUSE_MOVE: Self = Self(1 << 1);
++    /// `ClipEvent::BUTTON_EVENT_METHODS`.
++    pub const BUTTON: Self = Self(1 << 2);
++    /// Every other name starting with `on`.
++    pub const OTHER_HANDLER: Self = Self(1 << 3);
++    pub const PROTO: Self = Self(1 << 4);
++
++    pub fn of(name: &WStr) -> Self {
++        let is = |other: &'static [u8]| name.eq_ignore_case(WStr::from_units(other));
++        if name.len() < 2 {
++            return Self::default();
++        }
++        if !name[..2].eq_ignore_case(WStr::from_units(b"on")) {
++            return if is(b"__proto__") {
++                Self::PROTO
++            } else {
++                Self::default()
++            };
++        }
++        if is(b"onEnterFrame") {
++            Self::ENTER_FRAME
++        } else if is(b"onMouseMove") {
++            Self::MOUSE_MOVE
++        } else if is(b"onDragOver")
++            || is(b"onDragOut")
++            || is(b"onPress")
++            || is(b"onRelease")
++            || is(b"onReleaseOutside")
++            || is(b"onRollOut")
++            || is(b"onRollOver")
++        {
++            Self::BUTTON
++        } else {
++            Self::OTHER_HANDLER
++        }
++    }
++
++    pub fn is_empty(self) -> bool {
++        self.0 == 0
++    }
++
++    pub fn intersects(self, other: Self) -> bool {
++        self.0 & other.0 != 0
++    }
++}
++
+ /// A map from property names to values.
+-#[derive(Default, Clone, Debug, Collect)]
++#[derive(Clone, Debug, Collect)]
+ #[collect(no_drop)]
+-pub struct PropertyMap<'gc, V>(FnvIndexMap<PropertyName<'gc>, V>);
++pub struct PropertyMap<'gc, V>(
++    FnvIndexMap<PropertyName<'gc>, V>,
++    #[collect(require_static)] NameHints,
++);
++
++impl<V> Default for PropertyMap<'_, V> {
++    fn default() -> Self {
++        Self(FnvIndexMap::default(), NameHints::default())
++    }
++}
+ 
+ impl<'gc, V> PropertyMap<'gc, V> {
+     pub fn new() -> Self {
+-        Self(FnvIndexMap::default())
++        Self::default()
++    }
++
++    /// Which families of names this map may contain.
++    pub fn hints(&self) -> NameHints {
++        self.1
++    }
++
++    /// Returns the first property added, with its name.
++    pub fn first(&self) -> Option<(AvmString<'gc>, &V)> {
++        self.0.first().map(|(k, v)| (k.0, v))
+     }
+ 
+     /// Returns the number of stored properties.
+@@ -44,6 +120,7 @@ impl<'gc, V> PropertyMap<'gc, V> {
+                 }),
+                 None => Entry::Vacant(VacantEntry {
+                     map: &mut self.0,
++                    hints: &mut self.1,
+                     key,
+                 }),
+             }
+@@ -55,6 +132,7 @@ impl<'gc, V> PropertyMap<'gc, V> {
+                 }),
+                 None => Entry::Vacant(VacantEntry {
+                     map: &mut self.0,
++                    hints: &mut self.1,
+                     key,
+                 }),
+             }
+@@ -145,11 +223,13 @@ impl<'gc, V> OccupiedEntry<'gc, '_, V> {
+ 
+ pub struct VacantEntry<'gc, 'a, V> {
+     map: &'a mut FnvIndexMap<PropertyName<'gc>, V>,
++    hints: &'a mut NameHints,
+     key: AvmString<'gc>,
+ }
+ 
+ impl<V> VacantEntry<'_, '_, V> {
+     pub fn insert(self, value: V) {
++        self.hints.0 |= NameHints::of(self.key.as_ref()).0;
+         self.map.insert(PropertyName(self.key), value);
+     }
+ }
+diff --git a/core/src/display_object/movie_clip.rs b/core/src/display_object/movie_clip.rs
+index 87da280c..016717e9 100644
+--- a/core/src/display_object/movie_clip.rs
++++ b/core/src/display_object/movie_clip.rs
+@@ -3,6 +3,7 @@ use crate::avm1::ActivationIdentifier as Avm1ActivationIdentifier;
+ use crate::avm1::Avm1;
+ use crate::avm1::ExecutionReason as Avm1ExecutionReason;
+ use crate::avm1::globals::AVM_DEPTH_BIAS;
++use crate::avm1::NameHints;
+ use crate::avm1::{Activation as Avm1Activation, ActivationIdentifier};
+ use crate::avm1::{NativeObject as Avm1NativeObject, Object as Avm1Object};
+ use crate::avm2::Activation as Avm2Activation;
+@@ -2343,6 +2344,10 @@ impl<'gc> MovieClip<'gc> {
+         } else if self.avm1_parent().is_none() {
+             false
+         } else if let Some(object) = self.0.object1.get() {
++            if !object.may_have_property(&context.strings, NameHints::BUTTON) {
++                return false;
++            }
++
+             let mut activation = Avm1Activation::from_nothing(
+                 context,
+                 ActivationIdentifier::root("[Mouse Pick]"),
+diff --git a/core/src/events.rs b/core/src/events.rs
+index a1f52a70..58d7d13b 100644
+--- a/core/src/events.rs
++++ b/core/src/events.rs
+@@ -315,13 +315,13 @@ pub enum ClipEvent<'gc> {
+ impl ClipEvent<'_> {
+     /// Method names for button event handles.
+     pub const BUTTON_EVENT_METHODS: [&'static str; 7] = [
+-        "onDragOver",
+-        "onDragOut",
+-        "onPress",
+         "onRelease",
+-        "onReleaseOutside",
+-        "onRollOut",
+         "onRollOver",
++        "onPress",
++        "onRollOut",
++        "onReleaseOutside",
++        "onDragOver",
++        "onDragOut",
+     ];
+ 
+     pub const BUTTON_EVENT_FLAGS: ClipEventFlag = ClipEventFlag::from_bits_truncate(
+diff --git a/core/src/player.rs b/core/src/player.rs
+index 2ff44500..e2be7c6e 100644
+--- a/core/src/player.rs
++++ b/core/src/player.rs
+@@ -3,6 +3,7 @@ use crate::avm_rng::AvmRng;
+ use crate::avm1::Attribute;
+ use crate::avm1::Avm1;
+ use crate::avm1::Object;
++use crate::avm1::NameHints;
+ use crate::avm1::Value;
+ use crate::avm1::{Activation, ActivationIdentifier};
+ use crate::avm2::object::EventObject as Avm2EventObject;
+@@ -382,6 +383,9 @@ pub struct Player {
+     mouse_cursor: MouseCursor,
+     mouse_cursor_needs_check: bool,
+ 
++    /// When the object under the mouse was last looked for.
++    last_mouse_pick: Option<Instant>,
++
+     system: SystemProperties,
+ 
+     page_url: Option<String>,
+@@ -1517,6 +1521,15 @@ impl Player {
+         let mut mouse_cursor_needs_check = self.mouse_cursor_needs_check;
+         let mouse_in_stage = self.mouse_in_stage();
+ 
++        // Nothing hovered and an idle mouse: look for an object that would have appeared under it,
++        // but not several times per frame.
++        const IDLE_PICK_INTERVAL_MS: u128 = 50;
++        let is_idle = !is_mouse_moved && changed_mouse_buttons.is_empty();
++        let is_idle_pick_due = self
++            .last_mouse_pick
++            .is_none_or(|last| last.elapsed().as_millis() >= IDLE_PICK_INTERVAL_MS);
++        let mut has_picked = false;
++
+         // Determine the display object the mouse is hovering over.
+         // Search through levels from top-to-bottom, returning the first display object that is under the mouse.
+         let needs_render = self.mutate_with_update_context(|context| {
+@@ -1526,7 +1539,22 @@ impl Player {
+                 && changed_mouse_buttons.is_empty()
+                 && context.mouse_data.hovered.is_some();
+ 
+-            let new_over_object = if mouse_in_stage {
++            // Finding the object under the mouse visits every clip: only do it if it can be used.
++            let needs_pick = match context.mouse_data.hovered.map(|o| o.as_displayobject()) {
++                _ if !is_idle => true,
++                Some(hovered) => {
++                    !hovered.visible()
++                        || (!hovered.movie().is_action_script_3() && hovered.avm1_removed())
++                }
++                None if context.stage.movie().is_action_script_3() => true,
++                None => {
++                    skip_mouse_hover = !is_idle_pick_due;
++                    is_idle_pick_due
++                }
++            };
++
++            let new_over_object = if mouse_in_stage && needs_pick {
++                has_picked = true;
+                 run_mouse_pick(context, true)
+             } else {
+                 None
+@@ -1885,6 +1913,10 @@ impl Player {
+             needs_render
+         });
+ 
++        if has_picked {
++            self.last_mouse_pick = Some(Instant::now());
++        }
++
+         // Update mouse cursor if it has changed.
+         if new_cursor != self.mouse_cursor {
+             self.mouse_cursor = new_cursor;
+@@ -2246,6 +2278,15 @@ impl Player {
+                 }
+                 // Event handler method call (e.g. onEnterFrame).
+                 ActionType::Method { object, name, args } => {
++                    // Most clips define no handler at all. `__resolve` isn't called for those.
++                    let hints = if AvmString::ptr_eq(&name, &istr!(context, "onEnterFrame")) {
++                        NameHints::ENTER_FRAME
++                    } else {
++                        NameHints::of(name.as_ref())
++                    };
++                    if !hints.is_empty() && !object.may_have_property(&context.strings, hints) {
++                        continue;
++                    }
+                     Avm1::run_stack_frame_for_method(action.clip, object, name, &args, context);
+                 }
+ 
+@@ -3108,6 +3149,7 @@ impl PlayerBuilder {
+                 mouse_position: Point::ZERO,
+                 mouse_cursor: MouseCursor::Arrow,
+                 mouse_cursor_needs_check: false,
++                last_mouse_pick: None,
+ 
+                 // Misc. state
+                 // TODO: AVM1 and AVM2 use separate RNGs (though algorithm is same), so this is technically incorrect.
