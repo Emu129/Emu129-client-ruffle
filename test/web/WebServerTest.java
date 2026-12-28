@@ -60,6 +60,8 @@ class WebServerTest {
     static final String VERSION = Long.toString(LOADER_DATE.toEpochMilli(), 36);
     /** Faux serveur Emu129 : port de connexion ou de jeu, et port HTTP du lang. */
     ServerSocket emu;
+    /** Port de jeu d'un second serveur. */
+    ServerSocket secondGame;
     HttpServer lang;
     final List<String> langRequests = new CopyOnWriteArrayList<>();
 
@@ -76,6 +78,7 @@ class WebServerTest {
         Files.writeString(directory.resolve("secret.txt"), "secret");
 
         emu = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"));
+        secondGame = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"));
         lang = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
         lang.createContext("/dofus/", exchange -> {
             langRequests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI());
@@ -108,7 +111,8 @@ class WebServerTest {
         });
         lang.start();
 
-        settings = new Settings("127.0.0.1", emu.getLocalPort(), emu.getLocalPort(),
+        settings = new Settings("127.0.0.1", emu.getLocalPort(),
+                List.of(emu.getLocalPort(), secondGame.getLocalPort()),
                 lang.getAddress().getPort(), "game.test", "127.0.0.1", 8000);
         listener = serve(site);
     }
@@ -117,6 +121,7 @@ class WebServerTest {
     void stop() throws IOException {
         listener.close();
         emu.close();
+        secondGame.close();
         lang.stop(0);
     }
 
@@ -125,15 +130,15 @@ class WebServerTest {
     @Test
     void settingsHaveDefaults() {
         Settings settings = Settings.from(name -> null);
-        assertEquals(new Settings("127.0.0.1", 450, 5555, 8080, "127.0.0.1", "127.0.0.1", 8000), settings);
+        assertEquals(new Settings("127.0.0.1", 450, List.of(5555), 8080, "127.0.0.1", "127.0.0.1", 8000), settings);
     }
 
     @Test
     void settingsComeFromTheEnvironment() {
         Map<String, String> environment = Map.of("EMU_HOST", " emu-server ", "EMU_LOGIN_PORT", "1", "EMU_GAME_PORT",
-                "65535", "EMU_HTTP_PORT", "81", "EMU_PUBLIC_ADDRESS", "play.example.org", "BIND_ADDRESS", "0.0.0.0",
+                "65535, 5556,65535", "EMU_HTTP_PORT", "81", "EMU_PUBLIC_ADDRESS", "play.example.org", "BIND_ADDRESS", "0.0.0.0",
                 "PORT", "9000");
-        assertEquals(new Settings("emu-server", 1, 65_535, 81, "play.example.org", "0.0.0.0", 9000),
+        assertEquals(new Settings("emu-server", 1, List.of(65_535, 5556), 81, "play.example.org", "0.0.0.0", 9000),
                 Settings.from(environment::get));
     }
 
@@ -145,7 +150,7 @@ class WebServerTest {
 
     @Test
     void invalidSettingsAreRefusedWithTheirName() {
-        for (String value : new String[] {"0", "65536", "123456", "12a", "-1"}) {
+        for (String value : new String[] {"0", "65536", "123456", "12a", "-1", "5555,", ",5555", "5555,0", "5555;5556"}) {
             Map<String, String> environment = Map.of("EMU_GAME_PORT", value);
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                     () -> Settings.from(environment::get), value);
@@ -380,7 +385,8 @@ class WebServerTest {
     @Test
     void settingsScriptGivesTheGameAddressAndTheVersion() throws IOException {
         Response response = get("/settings.js");
-        assertEquals("window.settings = { gameAddress: \"game.test\", gamePort: " + emu.getLocalPort() + ", version: \""
+        assertEquals("window.settings = { gameAddress: \"game.test\", gamePorts: [" + emu.getLocalPort() + ", "
+                + secondGame.getLocalPort() + "], version: \""
                 + VERSION + "\" };\n", response.text());
         assertEquals("text/javascript; charset=utf-8", response.header("content-type"));
         assertEquals("no-cache", response.header("cache-control"));
@@ -735,11 +741,36 @@ class WebServerTest {
     }
 
     @Test
-    void webSocketOnlyOpensOnItsTwoPaths() throws IOException {
+    void playerEntersTwoGameServersOneAfterTheOther() throws IOException {
+        assertGameServer("/ws/game/" + emu.getLocalPort(), emu);
+        assertGameServer("/ws/game/" + secondGame.getLocalPort(), secondGame);
+        // une version de bureau d'avant les serveurs multiples n'en connaît qu'un
+        assertGameServer("/ws/game", emu);
+    }
+
+    void assertGameServer(String path, ServerSocket expected) throws IOException {
+        expected.setSoTimeout(10_000);
         try (Socket browser = connect()) {
-            Response response = upgrade(browser, "/ws/admin");
-            assertEquals("HTTP/1.1 404 Error", response.status);
-            assertEquals(-1, browser.getInputStream().read());
+            assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(browser, path).status);
+            try (Socket game = expected.accept()) {
+                game.getOutputStream().write("HG\0".getBytes());
+                assertArrayEquals(new byte[] {(byte) 0x82, 3, 'H', 'G', 0}, browser.getInputStream().readNBytes(5));
+                browser.getOutputStream().write(masked(0x82, "ATticket\n\0".getBytes()));
+                assertArrayEquals("ATticket\n\0".getBytes(), game.getInputStream().readNBytes(10));
+            }
+        }
+    }
+
+    @Test
+    void webSocketOnlyOpensOnTheDeclaredServers() throws IOException {
+        // le port HTTP du serveur existe bien, mais ce n'est pas un serveur de jeu
+        int http = lang.getAddress().getPort();
+        for (String path : List.of("/ws/admin", "/ws/game/" + http, "/ws/game/", "/ws/game/0" + emu.getLocalPort(),
+                "/ws/game/" + emu.getLocalPort() + "/", "/ws/game/example.org:" + emu.getLocalPort(), "/ws/login/1")) {
+            try (Socket browser = connect()) {
+                assertEquals("HTTP/1.1 404 Error", upgrade(browser, path).status, path);
+                assertEquals(-1, browser.getInputStream().read());
+            }
         }
     }
 

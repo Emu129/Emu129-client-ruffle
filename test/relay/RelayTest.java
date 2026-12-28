@@ -3,6 +3,7 @@ package relay;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -74,22 +75,21 @@ class RelayTest {
     // ---------- Adresse du serveur de jeu ----------
 
     @Test
-    void gameServerAddressIsReplacedByTheRelay() {
-        assertEquals("AYK127.0.0.1:15555;1234567", new GameAddressRewriter(15555).rewrite("AXK7?000001aSN1234567"));
-        assertEquals("AYK127.0.0.1:15555;t", new GameAddressRewriter(15555).rewrite("AXK7?000001aSNt"));
-        assertEquals("AYK127.0.0.1:15555;abc", new GameAddressRewriter(15555).rewrite("AYK10.0.0.8:5555;abc"));
-        assertEquals("AYK127.0.0.1:15555;a;b", new GameAddressRewriter(15555).rewrite("AYKgame.example.org:443;a;b"));
+    void gameServerAddressIsReplacedByTheRelay() throws IOException {
+        // le port annoncé, plus 10000 : on voit aussi que le relais l'a bien lu
+        GameAddressRewriter rewriter = new GameAddressRewriter(port -> port + 10_000);
+        assertEquals("AYK127.0.0.1:15555;1234567", rewriter.rewrite("AXK7?000001bwZ1234567"));
+        assertEquals("AYK127.0.0.1:15556;t", rewriter.rewrite("AXK7?000001bw0t"));
+        assertEquals("AYK127.0.0.1:75535;t", rewriter.rewrite("AXK7?000001p__t"));
+        assertEquals("AYK127.0.0.1:15555;abc", rewriter.rewrite("AYK10.0.0.8:5555;abc"));
+        assertEquals("AYK127.0.0.1:10443;a;b", rewriter.rewrite("AYKgame.example.org:443;a;b"));
     }
 
     @Test
-    void announcedPortIsTheOneOfTheRelay() {
-        assertEquals("AYK127.0.0.1:15556;t", new GameAddressRewriter(15556).rewrite("AYK10.0.0.8:5555;t"));
-    }
-
-    @Test
-    void otherMessagesAreLeftAsTheyAre() {
-        for (String message : new String[] {"", "HC", "AXK", "AXK7?000001aSN", "AXEf", "AlK0", "BAYK1;2", "xAXK7?000001aSN123"}) {
-            assertSame(message, new GameAddressRewriter(15555).rewrite(message));
+    void otherMessagesAreLeftAsTheyAre() throws IOException {
+        for (String message : new String[] {"", "HC", "AXK", "AXK7?000001aSN", "AXEf", "AlK0", "BAYK1:2;3", "xAXK7?000001aSN123",
+            "AXK7?000001a!N123", "AYK10.0.0.8;abc", "AYK10.0.0.8:port;abc"}) {
+            assertSame(message, new GameAddressRewriter(port -> 15555).rewrite(message));
         }
     }
 
@@ -163,9 +163,10 @@ class RelayTest {
             // un message en deux morceaux, puis deux messages dans la même trame
             remote.send("AXK7?0000");
             remote.send("01aSN7654321\0Ad");
-            assertEquals("AYK127.0.0.1:15555;7654321\0", read(client, 27));
-            remote.send("pseudo\0AYK10.0.0.8:5555;éà\0");
-            assertEquals("Adpseudo\0AYK127.0.0.1:15555;éà\0", read(client, 9 + 24));
+            String relayPort = "AYK127.0.0.1:" + listeners.game().getLocalPort();
+            assertEquals(relayPort + ";7654321\0", read(client, relayPort.length() + 9));
+            remote.send("pseudo\0AYK10.0.0.8:2855;éà\0");
+            assertEquals("Adpseudo\0" + relayPort + ";éà\0", read(client, 9 + relayPort.length() + 6));
 
             // le serveur ferme : le client est déconnecté
             remote.close();
@@ -194,6 +195,54 @@ class RelayTest {
             // le client ferme : la connexion au site se ferme aussi
             client.close();
             assertNull(remote.receive());
+        }
+    }
+
+    @Test
+    void clientEntersTwoGameServersOneAfterTheOther() throws Exception {
+        listeners = relay.start(0, 0, 0);
+        int first = choose("AXK7?000001bwZfirst\0", "first");
+        assertEquals(listeners.game().getLocalPort(), first);
+        assertEntered(first, "/ws/game/5555");
+        int second = choose("AYK10.0.0.8:5556;second\0", "second");
+        assertNotEquals(first, second);
+        assertEntered(second, "/ws/game/5556");
+        // le retour au premier serveur, et une autre fenêtre encore sur le second
+        assertEquals(first, choose("AYK10.0.0.8:5555;again\0", "again"));
+        assertEntered(first, "/ws/game/5555");
+        assertEquals(second, choose("AYK10.0.0.8:5556;again\0", "again"));
+        assertEntered(second, "/ws/game/5556");
+
+        listeners.close();
+        assertRefused(first);
+        assertRefused(second);
+        assertThrows(IOException.class, () -> listeners.games().localPort(5557));
+        assertFalse(log().contains("Port closed"), log());
+    }
+
+    /** Joue la connexion jusqu'au choix du serveur, et rend le port local que le client reçoit. */
+    int choose(String announcement, String ticket) throws Exception {
+        try (Socket client = connect(listeners.login())) {
+            FakeSite.Connection remote = site.nextConnection();
+            assertEquals("/ws/login", remote.path);
+            remote.send(announcement);
+            StringBuilder received = new StringBuilder();
+            for (int c; (c = client.getInputStream().read()) > 0;) received.append((char) c);
+            String[] address = received.toString().split("[:;]");
+            assertEquals("AYK127.0.0.1", address[0]);
+            assertEquals(ticket, address[2]);
+            return Integer.parseInt(address[1]);
+        }
+    }
+
+    void assertEntered(int port, String path) throws Exception {
+        try (Socket client = new Socket(InetAddress.getByName("127.0.0.1"), port)) {
+            client.setSoTimeout(10_000);
+            FakeSite.Connection remote = site.nextConnection();
+            assertEquals(path, remote.path);
+            assertTrue(listeners.game().getInetAddress().isLoopbackAddress());
+            remote.send("HG\0");
+            assertEquals("HG\0", read(client, 3));
         }
     }
 
@@ -545,7 +594,7 @@ class RelayTest {
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
                 Socket local = new Socket(InetAddress.getByName("127.0.0.1"), server.getLocalPort());
                 Socket client = server.accept()) {
-            new ClientWriter(client, new GameAddressRewriter(15555), relayLog).onError(new FakeWebSocket(), new IOException("network down"));
+            new ClientWriter(client, new GameAddressRewriter(port -> 15555), relayLog).onError(new FakeWebSocket(), new IOException("network down"));
             assertTrue(client.isClosed());
             assertEquals(-1, local.getInputStream().read());
             assertTrue(log().contains("Connection to the server lost"), log());

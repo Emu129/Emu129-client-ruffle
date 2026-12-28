@@ -13,11 +13,13 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
+import java.util.OptionalInt;
 
-/** Relaie en TCP, vers le port de connexion ou de jeu du serveur Emu129, une connexion WebSocket du navigateur. */
+/** Relaie en TCP, vers le port de connexion ou un port de jeu d'Emu129, une connexion WebSocket du navigateur. */
 final class WebSocketRelay {
     static final int MAX_FRAME = 1 << 20;
     static final int TIMEOUT_MS = 10_000;
+    private static final String GAME_PATH = "/ws/game";
 
     private final Settings settings;
 
@@ -27,15 +29,12 @@ final class WebSocketRelay {
 
     void relay(Socket s, InputStream rawIn, OutputStream out, Map<String, String> headers, String path)
             throws IOException {
-        int port;
-        switch (path) {
-            case "/ws/login" -> port = settings.loginPort();
-            case "/ws/game" -> port = settings.gamePort();
-            default -> {
-                Http.text(out, 404, "not found");
-                return;
-            }
+        OptionalInt destination = destination(path);
+        if (destination.isEmpty()) {
+            Http.text(out, 404, "not found");
+            return;
         }
+        int port = destination.getAsInt();
         // Un autre site ouvert dans le même navigateur ne doit pas pouvoir utiliser ce relais.
         String origin = headers.get("origin");
         String key = headers.get("sec-websocket-key");
@@ -65,6 +64,15 @@ final class WebSocketRelay {
             Thread.ofVirtual().start(() -> toBrowser(s, fromServer, out));
             toServer(new DataInputStream(rawIn), toServer, out);
         }
+    }
+
+    /** Port du serveur pour ce chemin ; vide pour tout ce qui n'est pas dans les réglages. */
+    private OptionalInt destination(String path) {
+        if (path.equals("/ws/login")) return OptionalInt.of(settings.loginPort());
+        // Sans port : une version de bureau d'avant les serveurs multiples.
+        if (path.equals(GAME_PATH)) return OptionalInt.of(settings.gamePorts().getFirst());
+        return settings.gamePorts().stream().mapToInt(Integer::intValue)
+                .filter(port -> path.equals(GAME_PATH + "/" + port)).findFirst();
     }
 
     static String acceptKey(String key) throws IOException {

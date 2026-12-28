@@ -13,7 +13,7 @@ services:
       EMU_DEFAULTACCOUNT_PASSWORD: "${ADMIN_PASSWORD:?password of the first account}"
     ports:
       - "450:450"      # connexion
-      - "5555:5555"    # jeu
+      - "5555:5555"    # jeu ; une ligne de plus par autre serveur de jeu
       - "8080:8080"    # fichiers lang
     volumes:
       - emu129-data:/emu129
@@ -25,6 +25,7 @@ services:
     environment:
       EMU_HOST: server
       EMU_PUBLIC_ADDRESS: "${SERVER_ADDRESS}"
+      EMU_GAME_PORT: "${GAME_PORTS:-5555}"   # 5555,5556 pour deux serveurs de jeu
     ports:
       - "8000:8000"
 

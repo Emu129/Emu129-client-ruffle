@@ -93,7 +93,7 @@ git push origin v1.1.0
 Pour jouer sur un serveur qui tourne sur une autre machine, crée la variable `SERVER_ADDRESS` dans ce dépôt :
 Settings, Secrets and variables, Actions, onglet Variables. Valeur : l'adresse IPv4 fixe de cette machine, par exemple
 `192.168.1.50`. Le jeu installé par l'Uplauncher propose alors deux serveurs dans **Perso** : **En ligne** (cette adresse) et **Local**.
-Les ports attendus sont 450, 5555 et 8080.
+Les ports attendus sont 450, 5555 (un port de plus par autre serveur de jeu) et 8080.
 
 Si le serveur est hébergé derrière HTTPS avec l'image du client navigateur (Dokploy, Traefik), mets plutôt l'adresse de
 cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un petit relais, lancé et arrêté avec lui,
@@ -173,7 +173,7 @@ Puis ouvre http://localhost:8000/ et choisis **Perso**, **En ligne** : c'est le 
 |---|---|---|
 | `EMU_HOST` | `host.docker.internal` | Adresse du serveur Emu129, vue depuis le conteneur |
 | `EMU_LOGIN_PORT` | `450` | Port de connexion |
-| `EMU_GAME_PORT` | `5555` | Port de jeu |
+| `EMU_GAME_PORT` | `5555` | Port de jeu ; un par serveur de jeu, séparés par des virgules (`5555,5556`) |
 | `EMU_HTTP_PORT` | `8080` | Port HTTP, pour les fichiers lang |
 | `EMU_PUBLIC_ADDRESS` | `127.0.0.1` | Valeur de `emu.network.public-address` du serveur |
 | `PORT` | `8000` | Port d'écoute dans le conteneur |
@@ -190,6 +190,19 @@ garde l'écran de connexion habituel. Le mot de passe ne passe jamais par la pag
 La page limite le jeu à 60 images par seconde et réserve d'avance 512 Mo de mémoire pour Ruffle (`web/index.html`). Les
 fichiers du client portent un numéro de version dans leur adresse : le navigateur les garde, et les redemande seulement
 après une mise à jour. Si tu changes des fichiers à la main, redémarre le serveur de la page, qui calcule ce numéro au démarrage.
+
+### Plusieurs serveurs de jeu
+
+Un deuxième serveur de jeu a son propre port, choisi dans les réglages d'Emu129 (`emu.servers`), par exemple 5556 :
+
+1. Mets `EMU_GAME_PORT=5555,5556` au client navigateur. Il n'atteint que ces ports : tout autre est refusé.
+2. Avec un site derrière HTTPS (Dokploy, Traefik), rien d'autre à ouvrir : le navigateur et le jeu installé passent par
+   le port 443. Le port 5556 doit seulement être joignable depuis le conteneur du client, par le réseau Docker.
+3. Sur un serveur maison, ajoute `"5556:5556"` aux `ports` du serveur dans `compose.yaml` : le jeu installé s'y
+   connecte directement.
+
+Le relais du jeu installé ouvre de lui-même un port local par serveur de jeu ; il n'y a rien à y régler. Un jeu installé
+avant cette version ne peut entrer que sur le premier serveur, jusqu'à sa mise à jour.
 
 ## Serveur maison
 
