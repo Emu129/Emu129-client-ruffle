@@ -216,14 +216,23 @@
       window.dispatchEvent(new KeyboardEvent("keyup", { key, code: key + side, location, bubbles: true }));
     }
   };
+  const pressKey = (key) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, code: key + "Left", location: 1, bubbles: true }));
+  };
   const releaseModifiers = (shift, control) => {
     if (!shift) releaseKey("Shift");
     if (!control) releaseKey("Control");
   };
   window.addEventListener("pointerdown", (event) => {
     const shift = event.shiftKey, control = event.ctrlKey || event.metaKey;
+    // Touche enfoncée pendant que la saisie du tchat avait la main : le jeu ne l'a pas vue non plus (EMU129-306)
+    const isFromChat = document.getElementById("chat").contains(document.activeElement);
     releaseModifiers(shift, control);
-    setTimeout(() => releaseModifiers(shift, control), 0);
+    setTimeout(() => {
+      releaseModifiers(shift, control);
+      if (isFromChat && shift) pressKey("Shift");
+      if (isFromChat && control) pressKey("Control");
+    }, 0);
   }, true);
 </script>
 <script>

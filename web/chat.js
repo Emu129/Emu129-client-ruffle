@@ -277,6 +277,7 @@ export class ChatPanel {
       this.input.setSelectionRange(text.length, text.length);
     },
     insert({ text }) {
+      this.focusInput();
       this.input.value += text;
     },
     type({ text }) {
