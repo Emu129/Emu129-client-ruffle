@@ -1,0 +1,47 @@
+# Remet en ligne une version déjà publiée, sans rien reconstruire (EMU129-313, voir le README).
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version to put back online, like 1.2.0
+        type: string
+        required: true
+
+permissions:
+  packages: write
+
+concurrency:
+  group: Build-publish
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Point latest at the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid version: $VERSION"; exit 1; }
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          docker buildx imagetools create --tag "$image:latest" "$image:v$VERSION"
+
+      - name: Deploy on Dokploy
+        env:
+          DEPLOY_URL: ${{ secrets.DOKPLOY_DEPLOY_URL }}
+        run: |
+          [ -n "$DEPLOY_URL" ] || { echo "::error::Secret DOKPLOY_DEPLOY_URL missing, no deployment."; exit 1; }
+          curl -fsS --retry 3 --retry-all-errors --retry-delay 5 -o /dev/null "$DEPLOY_URL"
+          echo "Deployment requested."

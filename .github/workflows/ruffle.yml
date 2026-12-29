@@ -201,5 +201,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$RELEASE" archives/* --prerelease --latest=false --target "$GITHUB_SHA" --title "$RELEASE" \
+          gh release create "$RELEASE" archives/* --prerelease --latest=false --target "$GITHUB_SHA" --title "Internal part, not a game version: $RELEASE" \
             --notes "Ruffle ${{ needs.version.outputs.base }} with the patches of ruffle/ (EMU129-272). MIT or Apache 2.0, see LICENSE.md."

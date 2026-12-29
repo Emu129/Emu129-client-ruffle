@@ -5,6 +5,9 @@ inputs:
   deploy-key:
     description: Read-only deploy key for Emu129-client (see README)
     required: true
+  client-ref:
+    description: Branch, tag or commit of Emu129-client
+    default: main
 
 runs:
   using: composite
@@ -19,6 +22,7 @@ runs:
     - uses: actions/checkout@v7
       with:
         repository: Emu129/Emu129-client
+        ref: ${{ inputs.client-ref }}
         ssh-key: ${{ inputs.deploy-key }}
         persist-credentials: false
         path: source
