@@ -1,0 +1,116 @@
+# Trial of EMU129-311, never to be merged: the gestures of the web chat in the installed game.
+name: Web chat trial
+
+on:
+  push:
+    branches: ["trial/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-${{ github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: ruffle }
+      - uses: actions/checkout@v7
+        with: { repository: Emu129/Emu129-client, path: client }
+      - uses: actions/checkout@v7
+        with: { repository: Emu129/Emu129, path: server }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "25", cache: maven, cache-dependency-path: "server/**/pom.xml" }
+      - run: |
+          (cd server && ./mvnw -B -q package -pl emu-bootstrap -am -DskipTests -Dcheckstyle.skip) & server=$!
+          CLIENT_VERSION=trial bash ruffle/tools/prepare.sh client "$PWD/game/client"
+          wait $server
+          cp server/emu-bootstrap/target/emu129.jar game/
+          cp -r server/lang game/lang
+          tar -cf game.tar game
+      - uses: actions/upload-artifact@v7
+        with: { name: game, path: game.tar, retention-days: 1, compression-level: 1 }
+
+  gestures:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-2025, target: x86_64-pc-windows-msvc, features: "jpegxr,web_chat", rustflags: "-Ctarget-feature=+crt-static" }
+          - { name: Mac, os: macos-26, target: aarch64-apple-darwin, features: "sandbox,jpegxr,fontconfig-dlopen,web_chat" }
+    name: Gestures on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { path: emu129 }
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            source/target
+          key: trial-target-${{ matrix.target }}-${{ hashFiles('emu129/ruffle/*.patch') }}
+          restore-keys: trial-target-${{ matrix.target }}-
+      - name: Build
+        env:
+          CFG_RELEASE_CHANNEL: nightly
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: |
+          source emu129/ruffle.env
+          mkdir -p source && cd source
+          git init -q && git fetch -q --depth 1 https://github.com/ruffle-rs/ruffle "refs/tags/$RUFFLE_TAG" && git checkout -q FETCH_HEAD
+          git apply ../emu129/ruffle/*.patch
+          rustup toolchain install 1.100.1 --profile minimal --target ${{ matrix.target }}
+          cargo +1.100.1 test --locked --package ruffle_desktop --release --features ${{ matrix.features }} --target ${{ matrix.target }} web_chat
+          cargo +1.100.1 build --locked --package ruffle_desktop --release --features ${{ matrix.features }} --target ${{ matrix.target }}
+          mkdir -p ../ruffle/chat
+          cp target/${{ matrix.target }}/release/ruffle_desktop${{ runner.os == 'Windows' && '.exe' || '' }} ../ruffle/
+          cp ../emu129/web/chat.js ../emu129/web/chat.css ../emu129/web/window/* ../ruffle/chat/
+      - uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            source/target
+          key: trial-target-${{ matrix.target }}-${{ hashFiles('emu129/ruffle/*.patch') }}
+      - uses: actions/download-artifact@v8
+        with: { name: game }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "25" }
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - if: runner.os == 'macOS'
+        run: |
+          brew install -q displayplacer
+          displayplacer list | tee modes | head -60
+          id=$(sed -n 's/^Persistent screen id: //p' modes | head -n 1)
+          for size in 1920x1080 1680x1050 1600x900 1440x900 1280x960; do displayplacer "id:$id res:$size" && break; done
+          swiftc -O emu129/trial/input.swift -o input && echo "INPUT_PROGRAM=$PWD/input" >> "$GITHUB_ENV"
+      - name: Play
+        run: |
+          tar -xf game.tar
+          mkdir -p server/data out
+          gzip -dc emu129/trial/save.db.gz > server/data/save.db
+          root=$(pwd -W 2>/dev/null || pwd)
+          (cd server && exec java -jar ../game/emu129.jar --emu.lang.directory="$root/game" --emu.world.client-maps="$root/game/client/data/maps" \
+            --emu.login.port=1450 --emu.game.port=5556 --emu.login.encrypted-address=false) > out/server.log 2>&1 &
+          for ((i = 0; i < 120; i++)); do curl -s -o out/ready http://127.0.0.1:8080/ && break; sleep 1; done
+          SUDO=
+          [ "$RUNNER_OS" != macOS ] || SUDO="sudo --preserve-env=INPUT_PROGRAM"    # port 450
+          result=0
+          [ "$RUNNER_OS" != Windows ] || export SLOWNESS=2.5
+          $SUDO node emu129/trial/gestures.mjs ruffle/ruffle_desktop* game/client out/gestures || result=$?
+          [ -z "$SUDO" ] || sudo chown -R "$USER" out
+          grep -v non-registered out/gestures/ruffle.log | tail -n 5
+          ls ruffle out
+          # The artifacts cannot be read from everywhere: small screenshots in the log
+          node emu129/trial/show.mjs out/gestures || true
+          exit $result
