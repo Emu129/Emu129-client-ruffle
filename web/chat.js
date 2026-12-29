@@ -232,11 +232,14 @@ export class ChatPanel {
   // Ce que le jeu envoie
   actions = {
     // Une nouvelle barre du jeu : elle ne sait pas encore si le panneau est affiché
-    start({ filters, prefix, maxLength }) {
+    // waiting : le joueur n'est pas encore en jeu, le panneau est vide et ne sert à rien d'autre qu'à se montrer
+    start({ filters, prefix, maxLength, waiting }) {
+      const isWaiting = waiting === "1";
       this.gestures = [];
       this.isShown = undefined;
       this.input.maxLength = Number(maxLength);
       this.input.value = "";
+      this.input.disabled = this.buttons.prefix.disabled = isWaiting;
       this.filters.replaceChildren(...filters.split("|").map((line) => {
         const [type, ...label] = line.split(":");
         const box = document.createElement("input");
@@ -244,6 +247,7 @@ export class ChatPanel {
         box.dataset.type = type;
         box.title = label.join(":").replace(/\s*\n\s*/g, "\n");
         box.style.backgroundColor = FILTER_COLORS[type];
+        box.disabled = isWaiting;
         return box;
       }));
       this.actions.prefix.call(this, { prefix });
