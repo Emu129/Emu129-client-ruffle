@@ -386,6 +386,7 @@ class WebServerTest {
         expected.put("style.css", "text/css");
         expected.put("dofus.ico", "image/x-icon");
         expected.put("dofus.png", "image/png");
+        expected.put("41.webp", "image/webp");
         expected.put("files.txt", "text/plain");
         expected.put("manifest.json", "application/json");
         expected.put("ruffle.js.map", "application/json");

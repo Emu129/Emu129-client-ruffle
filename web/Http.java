@@ -33,6 +33,7 @@ final class Http {
             case "css" -> "text/css";
             case "ico" -> "image/x-icon";
             case "png" -> "image/png";
+            case "webp" -> "image/webp";
             case "txt" -> "text/plain";
             case "json", "map" -> "application/json";
             default -> "application/octet-stream";
