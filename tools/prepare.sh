@@ -29,6 +29,10 @@ fi
 if [ -d "$source/patches/symbols" ]; then
   cp -R "$source/patches/symbols" "$patches/"
 fi
+# Lecteur affiché par le client au démarrage : « ruffle-nightly-2026-12-15-emu129.1 » est la 2026-12-15, build 1.
+source "$root/ruffle.env"
+[[ $RUFFLE_RELEASE =~ ^ruffle-nightly-([0-9-]+)-emu129\.([0-9]+)$ ]] || { echo "Unexpected RUFFLE_RELEASE: $RUFFLE_RELEASE" >&2; exit 1; }
+export RUFFLE_VERSION=${BASH_REMATCH[1]} RUFFLE_BUILD=${BASH_REMATCH[2]}
 perl "$patches/apply.pl" "$output" --no-backup
 perl "$root/tools/copy-fonts.pl" "$output"
 ${SPLIT_ACCESSORIES:-java "$root/tools/SplitAccessories.java"} "$output"
