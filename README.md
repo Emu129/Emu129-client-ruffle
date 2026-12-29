@@ -93,24 +93,24 @@ sur son `main`. Elle a besoin d'un jeton, à créer une fois :
 2. Emu129-client, Settings, Secrets and variables, Actions : créer `RUFFLE_BUILD_TOKEN` avec ce jeton.
 
 Sans ce secret, la CI d'Emu129-client affiche un avertissement et il faut lancer la construction à la main : Actions,
-Build, « Run workflow » sur `main`, en cochant « Publish a version ».
+Build, « Run workflow » sur `main`, sans version.
 
 ## Publier une version
 
-Chaque push sur `main` publie une version : la CI prend le dernier tag `vX.Y.Z`, augmente le dernier chiffre, met l'image
-sur ghcr.io avec ce numéro et `latest`, la déploie, puis crée le tag sur le commit. Le navigateur et l'Uplauncher
-prennent la nouvelle version tout seuls.
+Un push sur `main` ne met rien en ligne : la CI construit et essaie l'image, publiée seulement sous `sha-<commit>`. Une
+version se publie avec le serveur, sous le même numéro : voir « Publier une version » dans le README
+d'[Emu129](https://github.com/Emu129/Emu129). Pour ce dépôt, c'est Actions, Build, « Run workflow », avec le numéro
+(`1.2.0`) : l'image part sur ghcr.io avec `v1.2.0` et `latest`, est déployée, puis le tag est posé sur le commit. Le
+navigateur et l'Uplauncher prennent la nouvelle version tout seuls ; l'Uplauncher ne télécharge que les fichiers changés.
 
-Les Releases ne reçoivent plus rien depuis EMU129-110 : l'Uplauncher remplace l'installateur `.exe`, le `.dmg` et
-l'archive Linux. Les anciennes y restent, et les clients déjà installés continuent de se mettre à jour (voir « Anciens
+- `client_ref` choisit un autre commit d'Emu129-client que `main`, pour un correctif urgent qui n'embarque pas le reste.
+- Le client affiche au démarrage ce numéro et le build, qui est le numéro de l'exécution de la CI.
+- **Retour arrière** : Actions, Rollback, « Run workflow », avec une version déjà publiée. Rien n'est reconstruit et
+  l'Uplauncher revient à cette version comme pour une mise à jour.
+
+Les Releases ne reçoivent plus de version du jeu depuis EMU129-110 : l'Uplauncher remplace l'installateur `.exe`, le `.dmg`
+et l'archive Linux. Les anciennes y restent, et les clients déjà installés continuent de se mettre à jour (voir « Anciens
 clients de bureau »).
-
-Pour changer de numéro majeur ou mineur, pousser le tag à la main : les versions suivantes partent de lui.
-
-```
-git tag v1.1.0
-git push origin v1.1.0
-```
 
 ## Viser un serveur maison
 

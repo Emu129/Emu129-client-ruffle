@@ -3,28 +3,32 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths-ignore: ["**.md"]
   # Sur une PR : seulement les tests et le relais. L'image demande les secrets du dépôt et n'est construite que sur main.
   pull_request:
     paths-ignore: ["**.md"]
-  # Lancé aussi par la CI d'Emu129-client à chaque push sur son main, avec release=true (voir le README).
+  # Sans version : essai de l'image, rien n'est mis en ligne (lancé aussi par la CI d'Emu129-client à chaque push sur main).
+  # Avec une version : construite avec ce numéro, puis mise en ligne (EMU129-313, voir le README).
   workflow_dispatch:
     inputs:
-      release:
-        description: Publish a version, like a push on main
-        type: boolean
-        default: false
+      version:
+        description: Version to publish, like 1.2.0 (empty = build only)
+        type: string
+        default: ""
+      client_ref:
+        description: Branch, tag or commit of Emu129-client
+        type: string
+        default: main
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Une fusion pendant une publication ne l'arrête pas.
+  group: ${{ github.workflow }}-${{ inputs.version && 'publish' || github.ref }}
+  cancel-in-progress: ${{ !inputs.version }}
 
 jobs:
-  # Numéro de version : celui du tag, ou le dernier tag vX.Y.Z + 1 sur un push sur main (publié ensuite).
   version:
     runs-on: ubuntu-latest
     outputs:
@@ -36,32 +40,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          DISPATCH_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+          VERSION: ${{ inputs.version }}
         run: |
-          release=false
-          if [ "$REF_TYPE" = tag ]; then
-            version=${REF_NAME#v}
-            release=true
-          elif [ "$REF" = refs/heads/main ] && { [ "$EVENT" = push ] || [ "$DISPATCH_RELEASE" = true ]; }; then
-            last=$(gh api "repos/$GH_REPO/tags?per_page=100" --jq '.[].name' \
-              | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
-            IFS=. read -r major minor patch <<< "${last:-0.0.0}"
-            version=$major.$minor.$((patch + 1))
-            release=true
+          if [ -n "$VERSION" ]; then
+            [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid version: $VERSION"; exit 1; }
+            if gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
+              echo "::error::Version $VERSION is already published. To put it back online, run the workflow Rollback."
+              exit 1
+            fi
+            release=true label=v$VERSION
           else
-            version=0.0.0
+            VERSION=0.0.0 release=false label="dev ${GITHUB_SHA::7}"
           fi
-          [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Invalid version: $version"; exit 1; }
-          echo "Version $version, release $release"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "release=$release" >> "$GITHUB_OUTPUT"
-          # Affichée par le client au démarrage et avec /version.
-          if [ "$release" = true ]; then label=$version; else label="dev ${GITHUB_SHA::7}"; fi
-          echo "label=$label (Ruffle)" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, release $release"
+          {
+            echo "version=$VERSION"
+            echo "release=$release"
+            # Affichée par le client au démarrage et avec /version.
+            echo "label=$label"
+          } >> "$GITHUB_OUTPUT"
 
   # Tests unitaires du relais et du serveur de la page, avec deux seuils (pom.xml) : couverture et score de mutation.
   # Sans eux, rien n'est publié.
@@ -116,7 +113,9 @@ jobs:
           retention-days: 7
 
   # Le relais tourne chez le joueur, sur son système : essayé sur chacun, avec le même JDK que celui publié (Corretto).
+  # Pas pendant une publication : c'est déjà fait à la fusion, et l'attente d'un Mac libre ferait échouer la mise en ligne.
   relay:
+    if: ${{ !inputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -161,6 +160,7 @@ jobs:
     needs: [version, tests]
     env:
       CLIENT_VERSION: ${{ needs.version.outputs.label }}
+      CLIENT_BUILD: ${{ github.run_number }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -184,6 +184,7 @@ jobs:
       - uses: ./.github/actions/prepare
         with:
           deploy-key: ${{ secrets.EMU129_CLIENT_KEY }}
+          client-ref: ${{ inputs.client_ref || 'main' }}
 
       # Les anciens clients de bureau déjà installés se mettent toujours à jour depuis le site : un client abîmé doit en
       # revenir identique, sauf ses fichiers propres.
@@ -283,14 +284,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      # latest sur main, plus le numéro de version quand il est publié.
+      # latest est l'image en ligne : seule une publication la change.
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           flavor: latest=false
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ needs.version.outputs.release == 'true' }}
             type=raw,value=v${{ needs.version.outputs.version }},enable=${{ needs.version.outputs.release == 'true' }}
             type=sha,format=short
 
@@ -307,7 +308,7 @@ jobs:
       # Redéploie sur Dokploy une fois l'image latest publiée. L'URL du webhook est un secret :
       # quiconque la connaît peut lancer un déploiement.
       - name: Deploy on Dokploy
-        if: github.ref == 'refs/heads/main'
+        if: needs.version.outputs.release == 'true'
         env:
           DEPLOY_URL: ${{ secrets.DOKPLOY_DEPLOY_URL }}
         run: |
@@ -318,10 +319,10 @@ jobs:
           curl -fsS --retry 3 --retry-all-errors --retry-delay 5 -o /dev/null "$DEPLOY_URL"
           echo "Deployment requested."
 
-  # Numéro déjà publié : la version suivante part de ce tag. Le jeu lui-même est dans l'image, rien ne va dans Releases.
+  # Le jeu lui-même est dans l'image, rien ne va dans Releases : celle de la version est dans Emu129.
   tag:
     name: Version tag
-    if: needs.version.outputs.release == 'true' && github.ref_type != 'tag'
+    if: needs.version.outputs.release == 'true'
     needs: [version, image]
     runs-on: ubuntu-latest
     permissions:
