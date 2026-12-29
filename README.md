@@ -17,6 +17,9 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 - `relay/` : relais du jeu installé vers un serveur hébergé derrière HTTPS. Avec `--serve`, il tourne
   seul, pour l'Uplauncher, qui lance lui-même les fenêtres du jeu.
 - `web/` et `compose.yaml` : page, relais et image Docker du client navigateur.
+- `tools/ExportImages.java` : dessins des objets, monstres, classes, métiers et blasons en WebP, pour les pages du site
+  (`/images/items/<type>/<numéro>.webp`, `/images/artworks/<numéro>.webp`…). Faits à la construction, ils ne sont que
+  dans l'image.
 - `ruffle.env` : version de Ruffle embarquée. `ruffle/` : patchs de son code (voir « Ruffle optimisé »).
 - `components.env`, `uplauncher.pub` et `tools/game-*`, `tools/build-components.sh`, `tools/check-game-files.mjs` : fichiers
   du jeu pour l'Uplauncher.

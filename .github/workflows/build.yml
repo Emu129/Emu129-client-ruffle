@@ -243,6 +243,12 @@ jobs:
           sed -i 's|<connserver name="Local"|<connserver name="En ligne"|' dist/client/config.xml
           grep -q '<connserver name="En ligne"' dist/client/config.xml
 
+      # Dessins des objets, monstres et blasons pour les pages du site, avec le FFDec que prepare.sh a déjà téléchargé.
+      - name: Export the images of the site
+        run: |
+          java -Djava.awt.headless=true -cp 'source/dist/ffdec/lib/*' tools/ExportImages.java dist/client dist/images
+          du -sh dist/images
+
       # Docker Hub refuse parfois les téléchargements des runners (429, authentification) :
       # buildkit et les images de base passent par le miroir de Google.
       - uses: docker/setup-buildx-action@v4
@@ -264,7 +270,7 @@ jobs:
         run: |
           docker run -d --name test -p 127.0.0.1:8000:8000 -e EMU_PUBLIC_ADDRESS=game.test test
           curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/settings.js | grep 'game\.test'
-          for f in "" dofus.ico client/loader.swf ruffle/ruffle.js; do curl -fsS -o /dev/null "http://127.0.0.1:8000/$f"; done
+          for f in "" dofus.ico client/loader.swf ruffle/ruffle.js images/items/16/41.webp images/artworks/1566.webp; do curl -fsS -o /dev/null "http://127.0.0.1:8000/$f"; done
           curl -fsS --compressed http://127.0.0.1:8000/client-manifest.txt | grep -q ' loader\.swf$'
           key=
           [ ! -f dist/game/manifest.json.sig ] || key=uplauncher.pub

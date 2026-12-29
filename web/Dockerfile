@@ -8,6 +8,7 @@ COPY --from=build /classes /opt/emu129
 COPY dist/client /site/client
 COPY dist/ruffle /site/ruffle
 COPY dist/game /site/game
+COPY dist/images /site/images
 COPY web/index.html web/chat.js web/chat.css dist/icons/dofus.ico dist/icons/dofus.png /site/
 
 ENV EMU_HOST=host.docker.internal \

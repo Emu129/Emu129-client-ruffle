@@ -21,6 +21,7 @@ import java.util.Map;
  *  - GET /v/<version>/...   mêmes fichiers, que le navigateur garde sans les redemander
  *  - GET /settings.js         réglages dont la page a besoin
  *  - GET /client-manifest.txt liste des fichiers de client/ avec leur empreinte, pour la mise à jour des versions de bureau
+ *  - GET /images/...          dessins du jeu pour les pages du site (tools/ExportImages.java)
  *  - GET /game/...            ce que l'Uplauncher installe : liste signée, composants (voir tools/game-manifest.mjs)
  *  - GET /game/client.tar     tous les fichiers de game/files.txt, assemblés à la volée depuis client/
  *  - GET /dofus/...           relayé vers le port HTTP du serveur, pour le lang
