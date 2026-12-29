@@ -34,7 +34,8 @@ Le client vient du dépôt [Emu129-client](https://github.com/Emu129/Emu129-clie
 | `tools/WidenImports.java` | Cartes et objets visibles. |
 | `tools/brand.pl` | Nom et icône de Dofus à la place de ceux de Ruffle, dans le jeu installé par l'Uplauncher. |
 | `web/index.html` (touches Maj et Ctrl) | Navigateur : Maj ou Ctrl ne reste plus enfoncé quand la page perd la main pendant que la touche est tenue. Avant, chaque clic devenait Maj + clic (objet inséré dans le tchat) ou Ctrl + clic. À chaque clic, la page envoie à Ruffle le relâchement des touches que le navigateur ne voit pas tenues. |
-| `web/chat.js`, `web/chat.css` | Navigateur : le tchat de l'affichage « Moderne (16/9) » est dessiné par la page, en HTML, à côté du jeu, comme dans l'application de Dofus Retro (EMU129-306). Le jeu garde la logique : il envoie ses messages à `chat-panel/send` et demande le prochain geste du joueur à `chat-panel/receive`, deux adresses que la page intercepte, sans réseau. Dans le jeu installé et en 4/3, le jeu dessine lui-même le tchat. |
+| `web/chat.js`, `web/chat.css` | Navigateur : le tchat de l'affichage « Moderne (16/9) » est dessiné par la page, en HTML, à côté du jeu, comme dans l'application de Dofus Retro (EMU129-306). Le jeu garde la logique : il envoie ses messages à `chat-panel/send` et demande le prochain geste du joueur à `chat-panel/receive`, deux adresses que la page intercepte, sans réseau. En 4/3, le jeu dessine lui-même le tchat. |
+| `web/window/`, `ruffle/web-chat.patch` | Jeu installé, sous Windows et Mac : le même tchat, dans une vue web (WebView2, WKWebView) que Ruffle pose à côté du jeu (EMU129-311). Elle ne s'ouvre qu'en « Moderne (16/9) ». La page est dans le dossier `chat` de Ruffle ; sans elle, sans vue web ou sous Linux, le jeu dessine lui-même le tchat. |
 | `web/index.html` (fenêtre active) | Navigateur : le jeu sait quand sa fenêtre passe en arrière-plan, pour les options « Comportement en arrière-plan » reprises de Dofus Retro. |
 
 ## Ruffle optimisé
@@ -47,6 +48,9 @@ Le jeu n'utilise pas les archives officielles de Ruffle, mais la version `RUFFLE
 | Gestionnaires de souris et d'image | Ruffle ne les cherche plus à chaque image sur des milliers d'éléments qui n'en ont pas. |
 | Objet sous la souris | Cherché une fois par image, au lieu de plusieurs. |
 | Fichiers chargés | Un sprite ou une carte qui ne sert plus est libéré. Avant, chacun restait en mémoire jusqu'à la fermeture du jeu. |
+
+`ruffle/web-chat.patch` ajoute la fonctionnalité `web_chat` de Ruffle Desktop : le tchat du 16/9 dans une vue web. Elle n'est
+construite que pour Windows et Mac.
 
 La CI « Ruffle » (`.github/workflows/ruffle.yml`) construit ces archives et les publie dans la Release `RUFFLE_RELEASE`,
 qui ne change plus ensuite. Pour changer un patch ou de version de Ruffle :

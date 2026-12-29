@@ -131,9 +131,10 @@ export class Typing {
     this.keys = [];
   }
 
-  add(character) {
+  /** isTaken : déjà dans la saisie. */
+  add(character, isTaken = false) {
     this.keys = this.keys.filter(({ time }) => time > this.now() - TYPING_DELAY);
-    this.keys.push({ character, time: this.now(), isTaken: false });
+    this.keys.push({ character, time: this.now(), isTaken });
   }
 
   /** Le texte à écrire quand le jeu envoie ce caractère, vide s'il a déjà été écrit. */
@@ -329,13 +330,23 @@ export class ChatPanel {
     }
   }
 
-  arrange() {
-    const layout = this.state.wanted ? computeLayout(innerWidth, innerHeight, this.state.isLimited) : undefined;
-    this.panel.hidden = !layout;
+  /** La place du jeu et du panneau réunis. */
+  getSpace() {
+    return { width: innerWidth, height: innerHeight };
+  }
+
+  place(layout) {
     this.game.style.width = layout ? layout.game + "px" : "";
     this.game.style.left = layout && !this.state.isOnRight ? layout.panel + "px" : "";
     this.panel.style.width = layout ? layout.panel + "px" : "";
+  }
+
+  arrange() {
+    const { width, height } = this.getSpace();
+    const layout = this.state.wanted ? computeLayout(width, height, this.state.isLimited) : undefined;
+    this.panel.hidden = !layout;
     this.panel.classList.toggle("on-right", this.state.isOnRight === true);
+    this.place(layout);
     if (this.isShown === Boolean(layout)) return;
     const wasShown = this.isShown;
     this.isShown = Boolean(layout);

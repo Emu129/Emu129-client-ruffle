@@ -113,6 +113,7 @@ jobs:
           retention-days: 7
 
   # Le relais tourne chez le joueur, sur son système : essayé sur chacun, avec le même JDK que celui publié (Corretto).
+  # Mac Intel : GitHub manque de Mac ARM et abandonne le test après une demi-heure d'attente. Le relais est le même en Java.
   # Pas pendant une publication : c'est déjà fait à la fusion, et l'attente d'un Mac libre ferait échouer la mise en ligne.
   relay:
     if: ${{ !inputs.version }}
@@ -121,7 +122,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-2025 }
-          - { name: Mac, os: macos-15 }
+          - { name: Mac, os: macos-15-intel }
           - { name: Linux, os: ubuntu-24.04 }
     name: Relay on ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
