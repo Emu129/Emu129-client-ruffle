@@ -113,7 +113,9 @@ jobs:
           retention-days: 7
 
   # Le relais tourne chez le joueur, sur son système : essayé sur chacun, avec le même JDK que celui publié (Corretto).
+  # Pas pendant une publication : c'est déjà fait à la fusion, et l'attente d'un Mac libre ferait échouer la mise en ligne.
   relay:
+    if: ${{ !inputs.version }}
     strategy:
       fail-fast: false
       matrix:
