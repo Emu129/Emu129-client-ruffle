@@ -13,7 +13,7 @@ const MIN_GAME_WIDTH = STAGE.width;
 const LARGE_PANEL_WIDTH = 700;
 
 const INFORMATION = 0;
-const COMMANDS = 9;
+const COMMANDS = 12;
 const MAX_MESSAGES = 500;
 const TYPING_DELAY = 3000;
 const BOTTOM_MARGIN = 24;
@@ -22,7 +22,7 @@ const SPLIT_KEY = "emu129-chat-split";
 const BACKGROUND = "14120D";
 const MINIMUM_CONTRAST = 4.5;
 const FILTER_COLORS = {
-  0: "#009900", 2: "#000000", 3: "#0066FF", 4: "#663399", 5: "#FF9900", 6: "#737373", 7: "#663300", 8: "#0000CC", 10: "#A3005A", 11: "#1E3ADB",
+  0: "#009900", 2: "#000000", 3: "#0066FF", 4: "#663399", 5: "#FF9900", 6: "#737373", 7: "#663300", 8: "#0000CC", 9: "#FF00FF", 10: "#A3005A", 11: "#1E3ADB",
 };
 
 const ICONS = {
