@@ -85,6 +85,7 @@ final class ClientWriter implements WebSocket.Listener {
             client.getOutputStream().write(gameAddress != null ? completeMessages(d) : d);
             remote.request(1);
         } catch (IOException e) {
+            if (!client.isClosed()) log.log("Cannot write to the game", e);
             remote.abort();
         }
         return null;
@@ -119,6 +120,7 @@ final class ClientWriter implements WebSocket.Listener {
 
     @Override
     public CompletionStage<?> onClose(WebSocket remote, int code, String reason) {
+        log.log("The server closed the connection (code " + code + ")");
         close();
         return null;
     }

@@ -64,7 +64,7 @@ public final class Relay {
 
     /** Relais, puis client du joueur ; rend le code de sortie du client. */
     int play(List<String> command, boolean updateClient) throws IOException, InterruptedException {
-        log.clear();
+        log.startRun();
         RelayServer.Listeners listeners = null;
         try {
             listeners = new RelayServer(site, http, log).start();
@@ -89,7 +89,7 @@ public final class Relay {
 
     /** Relais seul, sans client : voir la documentation de la classe. S'arrête quand l'entrée se ferme. */
     int serve(InputStream input, PrintStream output) throws IOException {
-        log.clear();
+        log.startRun();
         RelayServer.Listeners listeners;
         try {
             listeners = new RelayServer(site, http, log).start();

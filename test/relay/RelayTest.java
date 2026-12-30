@@ -360,7 +360,7 @@ class RelayTest {
             }
             for (int i = 0; i < 100 && !Files.exists(otherFile); i++) Thread.sleep(50);
             assertTrue(Files.readString(otherFile).contains("Cannot connect to " + otherSite.address() + "/ws/login"));
-            assertEquals("", log());
+            assertFalse(log().contains("Cannot connect"), log());
         }
     }
 
@@ -373,6 +373,39 @@ class RelayTest {
         }
         assertTrue(site.hasNoConnection());
         assertTrue(waitForLog("Cannot connect to " + site.address() + "/ws/login"), log());
+    }
+
+    @Test
+    void theLogTellsWhenTheGameLeaves() throws Exception {
+        listeners = relay.start(0, 0, 0);
+        try (Socket client = connect(listeners.login())) {
+            assertEquals("/ws/login", site.nextConnection().path);
+            assertTrue(waitForLog("Connected to /ws/login"), log());
+            assertFalse(log().contains("End of"), log());
+        }
+        assertTrue(waitForLog("End of /ws/login after 0 s"), log());
+        assertTrue(log().contains("The game closed its connection to /ws/login"), log());
+        assertFalse(log().contains("The server closed"), log());
+        assertFalse(log().contains("Cannot"), log());
+    }
+
+    @Test
+    void aLogThatGrewTooBigIsSetAsideWhenTheRelayStarts() throws Exception {
+        Path file = directory.resolve("relay.log");
+        Path old = directory.resolve("relay.log.old");
+        RelayLog log = new RelayLog(file);
+        log.startRun();
+        assertFalse(Files.exists(old));
+
+        Files.write(file, new byte[RelayLog.MAX_SIZE]);
+        log.startRun();
+        assertFalse(Files.exists(old));
+
+        Files.write(old, new byte[1]);
+        Files.write(file, new byte[RelayLog.MAX_SIZE + 1]);
+        log.startRun();
+        assertFalse(Files.exists(file));
+        assertEquals(RelayLog.MAX_SIZE + 1, Files.size(old));
     }
 
     @Test
@@ -446,7 +479,7 @@ class RelayTest {
                 + " System.exit(a.length == 1 && a[0].equals(\"loader.swf\") ? 7 : 1); } }");
         assertEquals(7, Relay.run(new String[] {site.address() + "/", java, script.toString(), "loader.swf"}));
         String log = log();
-        assertFalse(log.contains("line of the previous run"), log);
+        assertTrue(log.contains("line of the previous run"), log);
         assertTrue(log.contains("Relay ready for " + site.address() + System.lineSeparator()), log);
         assertTrue(log.contains("No Authelia login: no graphical session"), log);
         assertFalse(log.contains("Client up"), log);
@@ -482,7 +515,7 @@ class RelayTest {
         });
         assertTrue(waitForLog("Relay ready for " + site.address()), log());
         assertEquals("READY" + System.lineSeparator(), output.toString());
-        assertFalse(log().contains("line of the previous run"), log());
+        assertTrue(log().contains("line of the previous run"), log());
         // tant que l'entrée est ouverte, le relais tourne
         try (Socket client = new Socket(InetAddress.getByName("127.0.0.1"), RelayServer.LOGIN_PORT)) {
             assertEquals("/ws/login", site.nextConnection().path);
@@ -505,7 +538,7 @@ class RelayTest {
         }
         assertEquals("PORT_IN_USE" + System.lineSeparator(), output.toString());
         assertTrue(log().contains("Relay not started, a port is already in use (another client open?)"), log());
-        assertFalse(log().contains("line of the previous run"), log());
+        assertTrue(log().contains("line of the previous run"), log());
         assertFalse(log().contains("Relay ready"), log());
     }
 
@@ -661,6 +694,7 @@ class RelayTest {
 
             assertNull(game.onClose(remote, 1000, "bye"));
             assertTrue(client.isClosed());
+            assertTrue(log().contains("The server closed the connection (code 1000)"), log());
             // l'écriture échoue maintenant : la connexion au site est abandonnée
             game.onBinary(remote, ByteBuffer.wrap("late".getBytes()), true);
             assertEquals(List.of("request 1", "abort"), remote.calls);
