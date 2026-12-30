@@ -1,6 +1,8 @@
 package relay;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -12,10 +14,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
-import java.util.function.Supplier;
+import java.util.function.Consumer;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -25,6 +28,10 @@ final class RelayServer {
     static final int LOGIN_PORT = 14500;
     static final int GAME_PORT = 15555;
     static final int HTTP_PORT = 18080;
+    private static final String LOGIN_PATH = "/ws/login";
+    /** Premier message d'un serveur de jeu : le client y répond par son ticket. */
+    private static final byte[] GAME_GREETING = {'H', 'G', 0};
+    private static final int MAX_FIRST_MESSAGE = 1024;
 
     private final String site;
     private final HttpClient http;
@@ -37,17 +44,12 @@ final class RelayServer {
     }
 
     /** Les ports ouverts du relais. */
-    record Listeners(ServerSocket login, GameListeners games, HttpServer http) implements AutoCloseable {
+    record Listeners(ServerSocket login, ServerSocket game, HttpServer http) implements AutoCloseable {
         @Override
         public void close() throws IOException {
             http.stop(0);
             login.close();
-            games.close();
-        }
-
-        /** Le port de jeu ouvert dès le départ. */
-        ServerSocket game() {
-            return games.first();
+            game.close();
         }
     }
 
@@ -73,17 +75,23 @@ final class RelayServer {
         files.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         files.start();
         // Le serveur de connexion annonce celui de jeu : ses messages sont relus, ceux du jeu passent tels quels.
-        GameListeners games = new GameListeners(game, (listener, path) -> listen(listener, path, null));
-        listen(login, () -> "/ws/login", new GameAddressRewriter(games::localPort));
-        return new Listeners(login, games, files);
+        GameRoutes routes = new GameRoutes();
+        int localGamePort = game.getLocalPort();
+        GameAddressRewriter gameAddress = new GameAddressRewriter((port, ticket) -> {
+            routes.announce(port, ticket);
+            return localGamePort;
+        });
+        listen(login, client -> relayLogin(client, gameAddress));
+        listen(game, client -> relayGame(client, routes));
+        return new Listeners(login, game, files);
     }
 
-    private void listen(ServerSocket listener, Supplier<String> path, GameAddressRewriter gameAddress) {
+    private void listen(ServerSocket listener, Consumer<Socket> relay) {
         Thread.ofPlatform().daemon().start(() -> {
             while (true) {
                 try {
                     Socket client = listener.accept();
-                    Thread.ofVirtual().start(() -> relay(client, path.get(), gameAddress));
+                    Thread.ofVirtual().start(() -> relay.accept(client));
                 } catch (IOException e) {
                     // fermé par le relais lui-même quand il s'arrête : rien à signaler
                     if (!listener.isClosed()) log.log("Port closed", e);
@@ -93,11 +101,61 @@ final class RelayServer {
         });
     }
 
-    private void relay(Socket client, String path, GameAddressRewriter gameAddress) {
+    private void relayLogin(Socket client, GameAddressRewriter gameAddress) {
+        relay(client, LOGIN_PATH, new ClientWriter(client, gameAddress, log), new byte[0]);
+    }
+
+    /**
+     * Le serveur de jeu parle le premier, mais seul le ticket du client dit quel serveur joindre : le relais salue donc
+     * à sa place, lit le ticket, puis rejoint le bon serveur, dont le salut n'est plus transmis.
+     */
+    private void relayGame(Socket client, GameRoutes routes) {
+        byte[] ticket;
+        try {
+            client.getOutputStream().write(GAME_GREETING);
+            ticket = readMessage(client.getInputStream());
+        } catch (IOException e) {
+            ticket = new byte[0];
+        }
+        if (ticket.length == 0) {
+            // le client est reparti sans rien demander
+            close(client);
+            return;
+        }
+        String path = routes.pathFor(new String(ticket, StandardCharsets.UTF_8).trim());
+        relay(client, path, ClientWriter.afterGreeting(client, log), ticket);
+    }
+
+    /** Le premier message du client, avec sa fin de ligne ; vide s'il ferme avant de l'avoir terminé. */
+    private static byte[] readMessage(InputStream in) throws IOException {
+        ByteArrayOutputStream message = new ByteArrayOutputStream();
+        while (message.size() < MAX_FIRST_MESSAGE) {
+            int b = in.read();
+            if (b < 0) return new byte[0];
+            message.write(b);
+            if (b == '\n' || b == 0) break;
+        }
+        return message.toByteArray();
+    }
+
+    private static void close(Socket client) {
+        try {
+            client.close();
+        } catch (IOException e) {
+            // déjà fermée
+        }
+    }
+
+    /** @param firstMessage déjà lu du client, à transmettre dès que le serveur a parlé */
+    private void relay(Socket client, String path, ClientWriter toClient, byte[] firstMessage) {
         try (client) {
             client.setTcpNoDelay(true);
-            WebSocket remote = connect(client, path, gameAddress);
+            WebSocket remote = connect(path, toClient);
             try {
+                if (firstMessage.length > 0) {
+                    toClient.awaitGreeting();
+                    remote.sendBinary(ByteBuffer.wrap(firstMessage), true).join();
+                }
                 byte[] buffer = new byte[65_536];
                 int n;
                 while ((n = client.getInputStream().read(buffer)) > 0) {
@@ -113,8 +171,7 @@ final class RelayServer {
         }
     }
 
-    private WebSocket connect(Socket client, String path, GameAddressRewriter gameAddress) {
-        ClientWriter toClient = new ClientWriter(client, gameAddress, log);
+    private WebSocket connect(String path, ClientWriter toClient) {
         return http.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .header("Origin", site)

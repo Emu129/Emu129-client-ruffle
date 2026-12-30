@@ -3,7 +3,6 @@ package relay;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,6 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,7 +77,7 @@ class RelayTest {
     @Test
     void gameServerAddressIsReplacedByTheRelay() throws IOException {
         // le port annoncé, plus 10000 : on voit aussi que le relais l'a bien lu
-        GameAddressRewriter rewriter = new GameAddressRewriter(port -> port + 10_000);
+        GameAddressRewriter rewriter = new GameAddressRewriter((port, ticket) -> port + 10_000);
         assertEquals("AYK127.0.0.1:15555;1234567", rewriter.rewrite("AXK7?000001bwZ1234567"));
         assertEquals("AYK127.0.0.1:15556;t", rewriter.rewrite("AXK7?000001bw0t"));
         assertEquals("AYK127.0.0.1:75535;t", rewriter.rewrite("AXK7?000001p__t"));
@@ -89,7 +89,7 @@ class RelayTest {
     void otherMessagesAreLeftAsTheyAre() throws IOException {
         for (String message : new String[] {"", "HC", "AXK", "AXK7?000001aSN", "AXEf", "AlK0", "BAYK1:2;3", "xAXK7?000001aSN123",
             "AXK7?000001a!N123", "AYK10.0.0.8;abc", "AYK10.0.0.8:port;abc"}) {
-            assertSame(message, new GameAddressRewriter(port -> 15555).rewrite(message));
+            assertSame(message, new GameAddressRewriter((port, ticket) -> 15555).rewrite(message));
         }
     }
 
@@ -178,8 +178,8 @@ class RelayTest {
     void gameGoesThroughTheRelayUnchanged() throws Exception {
         listeners = relay.start(0, 0, 0);
         try (Socket client = connect(listeners.game())) {
-            FakeSite.Connection remote = site.nextConnection();
-            assertEquals("/ws/game", remote.path);
+            // un ticket que le relais n'a pas vu passer : le premier serveur de jeu du site
+            FakeSite.Connection remote = enter(client, "unknown", "/ws/game");
             // sur le port de jeu, rien n'est réécrit ni attendu jusqu'à la fin du message
             remote.send("AXK7?000001aSN7654321");
             assertEquals("AXK7?000001aSN7654321", read(client, 21));
@@ -199,60 +199,139 @@ class RelayTest {
     }
 
     @Test
-    void clientEntersTwoGameServersOneAfterTheOther() throws Exception {
+    void everyGameServerIsReachedThroughTheSamePort() throws Exception {
+        // L'Uplauncher n'autorise le jeu qu'à joindre ce port-là (EMU129-419).
         listeners = relay.start(0, 0, 0);
-        int first = choose("AXK7?000001bwZfirst\0", "first");
-        assertEquals(listeners.game().getLocalPort(), first);
-        assertEntered(first, "/ws/game/5555");
-        int second = choose("AYK10.0.0.8:5556;second\0", "second");
-        assertNotEquals(first, second);
-        assertEntered(second, "/ws/game/5556");
-        // le retour au premier serveur, et une autre fenêtre encore sur le second
-        assertEquals(first, choose("AYK10.0.0.8:5555;again\0", "again"));
-        assertEntered(first, "/ws/game/5555");
-        assertEquals(second, choose("AYK10.0.0.8:5556;again\0", "again"));
-        assertEntered(second, "/ws/game/5556");
+        choose("AXK7?000001bwZfirst\0", "first");
+        assertEntered("first", "/ws/game/5555");
+        choose("AYK10.0.0.8:5556;second\0", "second");
+        assertEntered("second", "/ws/game/5556");
+        choose("AYK10.0.0.8:5555;again\0", "again");
+        assertEntered("again", "/ws/game/5555");
+        // un message fini par un octet nul seul compte aussi
+        choose("AYK10.0.0.8:5556;short\0", "short");
+        try (Socket client = connect(listeners.game())) {
+            assertEquals("HG\0", read(client, 3));
+            client.getOutputStream().write("ATshort\0".getBytes());
+            assertEquals("/ws/game/5556", site.nextConnection().path);
+        }
+        // un ticket ne sert qu'une fois
+        assertEntered("second", "/ws/game");
 
         listeners.close();
-        assertRefused(first);
-        assertRefused(second);
-        assertThrows(IOException.class, () -> listeners.games().localPort(5557));
+        assertRefused(listeners.game().getLocalPort());
         assertFalse(log().contains("Port closed"), log());
     }
 
-    /** Joue la connexion jusqu'au choix du serveur, et rend le port local que le client reçoit. */
-    int choose(String announcement, String ticket) throws Exception {
+    @Test
+    void twoWindowsEnterDifferentServersAtTheSameTime() throws Exception {
+        listeners = relay.start(0, 0, 0);
+        choose("AYK10.0.0.8:5555;one\0", "one");
+        choose("AYK10.0.0.8:5556;two\0", "two");
+        // dans l'autre ordre que celui des annonces
+        assertEntered("two", "/ws/game/5556");
+        assertEntered("one", "/ws/game/5555");
+    }
+
+    @Test
+    void ticketWaitsForTheGreetingOfTheServer() throws Exception {
+        listeners = relay.start(0, 0, 0);
+        try (Socket client = connect(listeners.game())) {
+            assertEquals("HG\0", read(client, 3));
+            client.getOutputStream().write("ATticket\n\0".getBytes());
+            FakeSite.Connection remote = site.nextConnection();
+            CompletableFuture<byte[]> received = new CompletableFuture<>();
+            Thread.ofVirtual().start(() -> {
+                try {
+                    received.complete(remote.receive());
+                } catch (IOException e) {
+                    received.completeExceptionally(e);
+                }
+            });
+            assertThrows(TimeoutException.class, () -> received.get(300, TimeUnit.MILLISECONDS));
+            // le salut en deux morceaux, suivi d'un autre message : seul ce dernier arrive au client
+            remote.send("HG");
+            remote.send("\0ATK0\0");
+            assertEquals("ATticket\n", new String(received.get(5, TimeUnit.SECONDS)));
+            assertEquals("ATK0\0", read(client, 5));
+        }
+    }
+
+    @Test
+    void clientThatLeavesWithoutTicketReachesNoServer() throws Exception {
+        listeners = relay.start(0, 0, 0);
+        try (Socket client = connect(listeners.game())) {
+            assertEquals("HG\0", read(client, 3));
+            client.getOutputStream().write("ATcut".getBytes());
+            client.shutdownOutput();
+            assertEquals(-1, client.getInputStream().read());
+        }
+        assertTrue(site.hasNoConnection());
+    }
+
+    @Test
+    void serverThatClosesBeforeItsGreetingDisconnectsTheClient() throws Exception {
+        listeners = relay.start(0, 0, 0);
+        try (Socket client = connect(listeners.game())) {
+            assertEquals("HG\0", read(client, 3));
+            client.getOutputStream().write("ATticket\0".getBytes());
+            site.nextConnection().close();
+            assertEquals(-1, client.getInputStream().read());
+        }
+    }
+
+    @Test
+    void firstMessageOfTheClientHasALimit() throws Exception {
+        listeners = relay.start(0, 0, 0);
+        try (Socket client = connect(listeners.game())) {
+            assertEquals("HG\0", read(client, 3));
+            client.getOutputStream().write("x".repeat(1024).getBytes());
+            FakeSite.Connection remote = site.nextConnection();
+            assertEquals("/ws/game", remote.path);
+            remote.send("HG\0");
+            assertEquals("x".repeat(1024), new String(remote.receive()));
+        }
+    }
+
+    /** Joue la connexion jusqu'au choix du serveur : le client reçoit toujours le même port local. */
+    void choose(String announcement, String ticket) throws Exception {
         try (Socket client = connect(listeners.login())) {
             FakeSite.Connection remote = site.nextConnection();
             assertEquals("/ws/login", remote.path);
             remote.send(announcement);
             StringBuilder received = new StringBuilder();
             for (int c; (c = client.getInputStream().read()) > 0;) received.append((char) c);
-            String[] address = received.toString().split("[:;]");
-            assertEquals("AYK127.0.0.1", address[0]);
-            assertEquals(ticket, address[2]);
-            return Integer.parseInt(address[1]);
+            assertEquals("AYK127.0.0.1:" + listeners.game().getLocalPort() + ";" + ticket, received.toString());
         }
     }
 
-    void assertEntered(int port, String path) throws Exception {
-        try (Socket client = new Socket(InetAddress.getByName("127.0.0.1"), port)) {
-            client.setSoTimeout(10_000);
-            FakeSite.Connection remote = site.nextConnection();
-            assertEquals(path, remote.path);
-            assertTrue(listeners.game().getInetAddress().isLoopbackAddress());
-            remote.send("HG\0");
-            assertEquals("HG\0", read(client, 3));
+    void assertEntered(String ticket, String path) throws Exception {
+        try (Socket client = connect(listeners.game())) {
+            enter(client, ticket, path);
         }
+    }
+
+    /** Présente ce ticket comme le client, et vérifie quel serveur de jeu le reçoit. */
+    FakeSite.Connection enter(Socket client, String ticket, String path) throws Exception {
+        assertEquals("HG\0", read(client, 3));
+        client.getOutputStream().write(("AT" + ticket + "\n\0").getBytes());
+        FakeSite.Connection remote = site.nextConnection();
+        assertEquals(path, remote.path);
+        remote.send("HG\0");
+        assertEquals("AT" + ticket + "\n", new String(remote.receive()));
+        assertEquals("\0", new String(remote.receive()));
+        remote.send("ATK0\0");
+        assertEquals("ATK0\0", read(client, 5));
+        return remote;
     }
 
     @Test
     void severalClientsHaveTheirOwnConnection() throws Exception {
         listeners = relay.start(0, 0, 0);
         try (Socket first = connect(listeners.game())) {
-            FakeSite.Connection firstRemote = site.nextConnection();
+            FakeSite.Connection firstRemote = enter(first, "1", "/ws/game");
             try (Socket second = connect(listeners.game())) {
-                FakeSite.Connection secondRemote = site.nextConnection();
+                FakeSite.Connection secondRemote = enter(second, "2", "/ws/game");
                 secondRemote.send("second");
                 firstRemote.send("first");
                 assertEquals("first", read(first, 5));
@@ -269,12 +348,12 @@ class RelayTest {
         try (FakeSite otherSite = new FakeSite();
                 RelayServer.Listeners other = new RelayServer(otherSite.address(), siteClient, new RelayLog(otherFile))
                         .start(0, 0, 0);
-                Socket client = connect(listeners.game());
-                Socket otherClient = connect(other.game())) {
-            site.nextConnection().send("first");
-            otherSite.nextConnection().send("other");
-            assertEquals("first", read(client, 5));
-            assertEquals("other", read(otherClient, 5));
+                Socket client = connect(listeners.login());
+                Socket otherClient = connect(other.login())) {
+            site.nextConnection().send("first\0");
+            otherSite.nextConnection().send("other\0");
+            assertEquals("first\0", read(client, 6));
+            assertEquals("other\0", read(otherClient, 6));
             otherSite.answering = false;
             try (Socket refused = connect(other.login())) {
                 assertEquals(-1, refused.getInputStream().read());
@@ -594,7 +673,7 @@ class RelayTest {
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
                 Socket local = new Socket(InetAddress.getByName("127.0.0.1"), server.getLocalPort());
                 Socket client = server.accept()) {
-            new ClientWriter(client, new GameAddressRewriter(port -> 15555), relayLog).onError(new FakeWebSocket(), new IOException("network down"));
+            new ClientWriter(client, new GameAddressRewriter((port, ticket) -> 15555), relayLog).onError(new FakeWebSocket(), new IOException("network down"));
             assertTrue(client.isClosed());
             assertEquals(-1, local.getInputStream().read());
             assertTrue(log().contains("Connection to the server lost"), log());

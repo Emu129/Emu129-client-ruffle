@@ -1,6 +1,5 @@
 package relay;
 
-import java.io.IOException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -9,10 +8,10 @@ import java.util.regex.Pattern;
  * lui-même le serveur.
  */
 final class GameAddressRewriter {
-    /** Le port du relais qui mène à un serveur de jeu, d'après le port que celui-ci annonce. */
+    /** Retient où mène ce ticket, et rend le port du relais où le client le présentera. */
     @FunctionalInterface
     interface LocalPorts {
-        int localPort(int gamePort) throws IOException;
+        int localPort(int gamePort, String ticket);
     }
 
     /** IP sur 8 caractères, port sur 3, puis ticket. */
@@ -29,7 +28,7 @@ final class GameAddressRewriter {
     }
 
     /** Remplace l'adresse du serveur de jeu par celle du relais ; les autres messages restent tels quels. */
-    String rewrite(String message) throws IOException {
+    String rewrite(String message) {
         Matcher encrypted = ENCRYPTED.matcher(message);
         if (encrypted.matches()) return announce(decodePort(encrypted.group(1)), encrypted.group(2));
         Matcher plain = PLAIN.matcher(message);
@@ -37,8 +36,8 @@ final class GameAddressRewriter {
         return message;
     }
 
-    private String announce(int gamePort, String ticket) throws IOException {
-        return "AYK127.0.0.1:" + localPorts.localPort(gamePort) + ";" + ticket;
+    private String announce(int gamePort, String ticket) {
+        return "AYK127.0.0.1:" + localPorts.localPort(gamePort, ticket) + ";" + ticket;
     }
 
     private static int decodePort(String encoded) {
