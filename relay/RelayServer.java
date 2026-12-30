@@ -150,7 +150,15 @@ final class RelayServer {
     private void relay(Socket client, String path, ClientWriter toClient, byte[] firstMessage) {
         try (client) {
             client.setTcpNoDelay(true);
-            WebSocket remote = connect(path, toClient);
+            WebSocket remote;
+            try {
+                remote = connect(path, toClient);
+            } catch (CompletionException e) {
+                log.log("Cannot connect to " + site + path, e);
+                return;
+            }
+            log.log("Connected to " + path);
+            long connectedAt = System.nanoTime();
             try {
                 if (firstMessage.length > 0) {
                     toClient.awaitGreeting();
@@ -161,13 +169,18 @@ final class RelayServer {
                 while ((n = client.getInputStream().read(buffer)) > 0) {
                     remote.sendBinary(ByteBuffer.wrap(buffer, 0, n), true).join();
                 }
+                // une connexion fermée d'ici l'a été par ClientWriter, qui a déjà noté pourquoi
+                if (!client.isClosed()) log.log("The game closed its connection to " + path);
             } catch (IOException e) {
-                // le client a fermé sa connexion, ou le serveur la sienne
+                if (!client.isClosed()) log.log("Connection with the game lost", e);
+            } catch (CompletionException e) {
+                if (!client.isClosed()) log.log("Cannot send to " + site + path, e);
             } finally {
                 remote.abort();
+                log.log("End of " + path + " after " + Duration.ofNanos(System.nanoTime() - connectedAt).toSeconds() + " s");
             }
-        } catch (IOException | CompletionException e) {
-            log.log("Cannot connect to " + site + path, e);
+        } catch (IOException e) {
+            log.log("Connection with the game lost", e);
         }
     }
 

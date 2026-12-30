@@ -126,7 +126,7 @@ Les ports attendus sont 450, 5555 (un port de plus par autre serveur de jeu) et 
 Si le serveur est hébergé derrière HTTPS avec l'image du client navigateur (Dokploy, Traefik), mets plutôt l'adresse de
 cette page, par exemple `https://jeu.exemple.fr`. Le client passe alors par un petit relais, lancé et arrêté avec lui,
 qui utilise le même chemin que la version navigateur : seul le port 443 sert, et tout est chiffré. Il suffit de choisir
-**Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relay.log` dans le dossier temporaire de l'ordinateur.
+**Perso**, puis **En ligne**. En cas de souci, le relais écrit `emu129-relay.log` dans le dossier temporaire de l'ordinateur, sans effacer les lancements précédents.
 
 ## Anciens clients de bureau
 
