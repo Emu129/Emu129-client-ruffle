@@ -7,6 +7,8 @@ import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 
@@ -22,16 +24,35 @@ final class ClientWriter implements WebSocket.Listener {
     private final Duration pingInterval;
     /** Début d'un message de connexion dont la fin n'est pas encore arrivée. */
     private final ByteArrayOutputStream pending = new ByteArrayOutputStream();
+    /** Terminé quand le serveur de jeu a salué, ou que la connexion s'est fermée avant. Le client a déjà eu ce salut. */
+    private final CompletableFuture<Void> greeting = new CompletableFuture<>();
+    private final boolean skipsGreeting;
 
     ClientWriter(Socket client, GameAddressRewriter gameAddress, RelayLog log) {
         this(client, gameAddress, log, PING_INTERVAL);
     }
 
     ClientWriter(Socket client, GameAddressRewriter gameAddress, RelayLog log, Duration pingInterval) {
+        this(client, gameAddress, log, pingInterval, false);
+    }
+
+    private ClientWriter(Socket client, GameAddressRewriter gameAddress, RelayLog log, Duration pingInterval,
+            boolean skipsGreeting) {
         this.client = client;
         this.gameAddress = gameAddress;
         this.log = log;
         this.pingInterval = pingInterval;
+        this.skipsGreeting = skipsGreeting;
+    }
+
+    /** Pour un client que le relais a déjà salué : le premier message du serveur de jeu ne lui est pas transmis. */
+    static ClientWriter afterGreeting(Socket client, RelayLog log) {
+        return new ClientWriter(client, null, log, PING_INTERVAL, true);
+    }
+
+    /** Attend que le serveur de jeu ait salué, ou que la connexion soit perdue. */
+    void awaitGreeting() {
+        greeting.join();
     }
 
     @Override
@@ -60,6 +81,7 @@ final class ClientWriter implements WebSocket.Listener {
         byte[] d = new byte[data.remaining()];
         data.get(d);
         try {
+            if (skipsGreeting && !greeting.isDone()) d = withoutGreeting(d);
             client.getOutputStream().write(gameAddress != null ? completeMessages(d) : d);
             remote.request(1);
         } catch (IOException e) {
@@ -68,8 +90,19 @@ final class ClientWriter implements WebSocket.Listener {
         return null;
     }
 
+    /** Ce qui suit le premier message du serveur ; rien tant qu'il n'est pas terminé. */
+    private byte[] withoutGreeting(byte[] received) {
+        for (int i = 0; i < received.length; i++) {
+            if (received[i] == 0) {
+                greeting.complete(null);
+                return Arrays.copyOfRange(received, i + 1, received.length);
+            }
+        }
+        return new byte[0];
+    }
+
     /** Messages complets reçus jusqu'ici, terminés par un octet nul. */
-    private byte[] completeMessages(byte[] received) throws IOException {
+    private byte[] completeMessages(byte[] received) {
         ByteArrayOutputStream ready = new ByteArrayOutputStream();
         for (byte b : received) {
             if (b != 0) {
@@ -97,6 +130,7 @@ final class ClientWriter implements WebSocket.Listener {
     }
 
     void close() {
+        greeting.complete(null);
         try {
             client.close();
         } catch (IOException e) {

@@ -14,8 +14,7 @@ import java.util.List;
  * Relie un client de bureau à un serveur Emu129 hébergé derrière HTTPS, par le même chemin que la version navigateur.
  *
  *  - 127.0.0.1:14500  connexion, vers wss://serveur/ws/login
- *  - 127.0.0.1:15555  premier serveur de jeu annoncé, vers wss://serveur/ws/game/<port>
- *  - un port libre par autre serveur de jeu, ouvert quand le joueur le choisit
+ *  - 127.0.0.1:15555  tous les serveurs de jeu, vers wss://serveur/ws/game/<port> : le ticket du client dit lequel
  *  - 127.0.0.1:18080  fichiers lang, vers https://serveur/dofus/
  *
  * Le serveur annonce au client l'adresse de son port de jeu : le relais y met la sienne à la place.
