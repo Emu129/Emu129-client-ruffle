@@ -47,7 +47,7 @@ class DesktopLoginTest {
 
     @BeforeEach
     void start() throws IOException {
-        Files.deleteIfExists(RelayTest.LOG_FILE);
+        RelayTest.startLog();
         site = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
         site.createContext("/api/oidc", exchange -> {
             oidcAccept.set(exchange.getRequestMethod() + " " + exchange.getRequestHeaders().getFirst("Accept"));
@@ -350,7 +350,7 @@ class DesktopLoginTest {
     // ---------- Outils ----------
 
     DesktopLogin login(String server) {
-        return new DesktopLogin(server, http, new RelayLog(RelayTest.LOG_FILE));
+        return new DesktopLogin(server, http, new RelayLog(RelayLog.defaultFile()));
     }
 
     void assertCallbackClosed(FakePlayer player) {
