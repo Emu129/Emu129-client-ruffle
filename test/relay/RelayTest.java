@@ -48,20 +48,19 @@ import com.sun.net.httpserver.HttpServer;
 /** Le relais du client de bureau, entre un faux client (connexions TCP) et un faux site (WebSocket et HTTP). */
 @Timeout(30)
 class RelayTest {
-    static final Path LOG_FILE = RelayLog.defaultFile();
-
-    final RelayLog relayLog = new RelayLog(LOG_FILE);
     final HttpClient siteClient = HttpClient.newHttpClient();
 
     @TempDir
     Path directory;
     FakeSite site;
+    RelayLog relayLog;
     RelayServer relay;
     RelayServer.Listeners listeners;
 
     @BeforeEach
     void start() throws IOException {
-        Files.deleteIfExists(LOG_FILE);
+        startLog();
+        relayLog = new RelayLog(RelayLog.defaultFile());
         site = new FakeSite();
         relay = relayTo(site.address());
     }
@@ -466,7 +465,7 @@ class RelayTest {
             assertEquals("usage: Relay <https://server> [--update-client] <client command...>" + System.lineSeparator(),
                     error.toString(), String.join(" ", arguments));
         }
-        assertFalse(Files.exists(LOG_FILE));
+        assertFalse(Files.exists(RelayLog.defaultFile()));
     }
 
     @Test
@@ -756,7 +755,7 @@ class RelayTest {
     void logLinesStartWithTheTime() throws IOException {
         relayLog.log("first");
         relayLog.log("second");
-        List<String> lines = Files.readAllLines(LOG_FILE);
+        List<String> lines = Files.readAllLines(RelayLog.defaultFile());
         assertEquals(2, lines.size());
         assertTrue(lines.get(0).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})? first"), lines.get(0));
         assertTrue(lines.get(1).endsWith(" second"), lines.get(1));
@@ -795,7 +794,8 @@ class RelayTest {
     static void assertPortsReleased() throws Exception {
         for (int i = 0; ; i++) {
             try {
-                new RelayServer("http://127.0.0.1:9", HttpClient.newHttpClient(), new RelayLog(LOG_FILE)).start().close();
+                new RelayServer("http://127.0.0.1:9", HttpClient.newHttpClient(),
+                        new RelayLog(RelayLog.defaultFile())).start().close();
                 return;
             } catch (BindException e) {
                 if (i == 40) throw e;
@@ -810,9 +810,22 @@ class RelayTest {
         }
     }
 
+    /**
+     * Donne au test un journal vide, à lui seul : les fils du relais d'un test précédent peuvent encore écrire dans le
+     * leur.
+     */
+    static void startLog() throws IOException {
+        Path previous = RelayLog.defaultFile();
+        Files.deleteIfExists(previous);
+        Path file = Files.createTempFile(previous.toAbsolutePath().getParent(), "relay-test", ".log");
+        Files.delete(file);
+        System.setProperty("emu129.log", file.toString());
+    }
+
     static String log() {
+        Path file = RelayLog.defaultFile();
         try {
-            return Files.exists(LOG_FILE) ? Files.readString(LOG_FILE) : "";
+            return Files.exists(file) ? Files.readString(file) : "";
         } catch (IOException e) {
             return e.toString();
         }
