@@ -12,7 +12,9 @@ import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -87,6 +89,8 @@ final class FakeSite implements AutoCloseable {
 
     private final ServerSocket listener = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"));
     private final BlockingQueue<Connection> connections = new LinkedBlockingQueue<>();
+    /** Garde les connexions : Java ferme une Socket que plus rien ne référence, et le relais y verrait une coupure. */
+    private final Queue<Socket> sockets = new ConcurrentLinkedQueue<>();
     /** Quand il est faux, le site ferme toute connexion sans répondre. */
     volatile boolean answering = true;
 
@@ -95,6 +99,7 @@ final class FakeSite implements AutoCloseable {
             while (true) {
                 try {
                     Socket socket = listener.accept();
+                    sockets.add(socket);
                     Thread.ofVirtual().start(() -> accept(socket));
                 } catch (IOException e) {
                     return;
